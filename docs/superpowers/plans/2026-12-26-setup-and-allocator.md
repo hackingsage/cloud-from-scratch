@@ -2,24 +2,24 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Goal:** A safe Linux workspace on this laptop, a memory allocator in C that replaces `malloc` in real programs, and the book part that teaches it.
+**Goal:** A memory allocator in C that replaces `malloc` in real programs, and the book part that teaches it.
 
 **Architecture:** `alloc/simple.c` is a one-lock free list, kept to show what goes wrong. `alloc/alloc.c` is the real one: each thread owns a
 heap, a heap owns 4 MiB segments, a segment is cut into pages, and a page holds blocks of one size. A block freed by another thread goes
 onto its page's atomic list, and the page then goes onto its heap's atomic "pending" list, which the owner empties when it runs out of blocks.
 
-**Tech Stack:** C11 with GNU extensions, GCC, Make, POSIX threads, Python 3 for test and benchmark scripts, Ubuntu 26.04 in WSL2, mdBook 0.5.4, mdbook-mermaid 0.17.1.
+**Tech Stack:** C11 with GNU extensions, GCC, Make, POSIX threads, Python 3 for test and benchmark scripts, Fedora 44 in a VMware virtual machine, Podman, mdBook 0.5.4, mdbook-mermaid 0.17.1.
 
 **Spec:** `docs/superpowers/specs/2026-12-26-cloud-from-scratch-design.md`
 
 ## Global Constraints
 
 - x86-64 Linux only. `liballoc.so` depends on nothing but the C library, and needs no symbol newer than `GLIBC_2.34`.
-- Source stays on D:. Build output, test files and images go under `$HOME/cloud-build` inside Linux.
-- Anything that needs root runs through `tools/as-root`. No exception, also not "just once".
+- Source stays on D: and is copied to `~/cloud-src` in Fedora for every run. Build output, test files and images go under `~/cloud-build`. Tests touch nothing else in Arul's home.
+- Nothing in project 1 may need root, except installing packages and the eBPF check. Arul runs those.
 - Never install, publish, push or create a remote without Arul's yes. Commits are local.
-- Never ask for or type Arul's Linux password. Root commands start from Windows with `wsl -d cloud -u root`.
-- Every number in code, README or book was measured, and says "in WSL2 on a Core Ultra 9 185H".
+- Never ask for or type Arul's Fedora password.
+- Every number in code, README or book was measured, and says "in a Fedora VM on a Core Ultra 9 185H".
 - The book assumes basic Rust and Go syntax, and no C. Voice and boxes follow `Inference Engine/book/src/start/how-to-read.md`.
 - Limits on purpose are marked `shortcut: <limit>, <when to upgrade>`.
 - Book code comes from source files through `ANCHOR: name` / `ANCHOR_END: name` comments.
@@ -36,10 +36,7 @@ onto its page's atomic list, and the page then goes onto its heap's atomic "pend
 
 | File | Responsibility |
 |---|---|
-| `tools/as-root` | Runs a command as root with the Windows drives detached |
-| `tools/test-as-root` | Proves that it protects them |
-| `tools/check-kvm.c`, `tools/check-bpf.c` | Can this machine run projects 7 and 8? |
-| `tools/setup.sh` | Installs the packages that project 1 needs |
+| `tools/check-bpf.c` | Can this machine run project 7? |
 | `alloc/simple.c` | One free list, one lock |
 | `alloc/alloc.c` | The exported functions, small and medium blocks |
 | `alloc/segment.c`, `alloc/internal.h` | Segments from `mmap`, the address map, huge blocks; shared types |
@@ -51,45 +48,26 @@ onto its page's atomic list, and the page then goes onto its heap's atomic "pend
 
 ---
 
-### Task 1: The Linux workspace and its safety net
+### Task 1: The workspace
 
-**Files:** Create `.gitignore`, `.gitattributes`, `LICENSE`, `CLAUDE.md`, `AGENTS.md`, `tools/setup.sh`, `tools/as-root`, `tools/test-as-root`
+**Files:** Create `.gitignore`, `.gitattributes`, `LICENSE`, `CLAUDE.md`, `AGENTS.md`. Outside the repo's history: `.local/vm`
 
-**Interfaces, produces:** `tools/as-root COMMAND [ARGS...]`: must be started as root; exits with the command's exit code, or 70 if a Windows drive is still visible.
+**Interfaces, produces:** `.local/vm COMMAND` (Git Bash, ignored by Git, because it holds this laptop's address and key): copies the working tree, with `.git`, to `~/cloud-src`, runs the command
+there in Fedora, and exits with its exit code.
 
-- [ ] **Step 1:** `git init -b main`. `.gitattributes` is `* text=auto eol=lf`, `LICENSE` is MIT with Arul Tripathi's name, `CLAUDE.md` is `@AGENTS.md`, and
-  `AGENTS.md` holds the Global Constraints above and "the person you're helping may have come to learn" from the backend repo. Commit, including the design and this plan.
-- [ ] **Step 2: Ask Arul, then install.** Show the exact command, and wait for a yes:
+- [x] **Step 1:** Create the repo, with the design and this plan. Commit.
+- [x] **Step 2:** Snapshot `before-cloud`, and an SSH key that Arul added to Fedora.
+- [x] **Step 3:** Write `.local/vm`. Check that `.local/vm 'exit 7'` exits with 7, that a file deleted on D: is gone in the copy, and that `git status` in the copy is as clean as on D:.
+- [ ] **Step 4:** Arul installs the missing packages: `sqlite`, `python3-test`, `jemalloc`, `mimalloc`. The rest is already there.
 
-```powershell
-wsl --install Ubuntu-26.04 --name cloud --location D:\wsl\cloud --no-launch
-```
+### Task 2: Will project 7 work here?
 
-  Then Arul runs `wsl -d cloud` once to choose a user name and password.
-- [ ] **Step 3: Write `tools/test-as-root`**, run as root. It creates a scratch folder on D: that holds one file, and checks that:
-  - `tools/as-root touch /mnt/d/<scratch>/new` fails, and `new` doesn't exist afterwards.
-  - `tools/as-root rm -rf /mnt/d/<scratch>` leaves the file in place.
-  - Started from inside the scratch folder, `tools/as-root sh -c 'echo x > here'` doesn't create `here` on D:.
-  - A copy of `hostname.exe` in Linux runs normally, and fails through `tools/as-root`.
-  - `tools/as-root sh -c 'exit 7'` exits with 7.
-  - With the detaching step skipped (`AS_ROOT_TEST_SKIP=1`), it exits with 70 and never runs the command.
-- [ ] **Step 4:** Run it. Expected: fails, because `tools/as-root` doesn't exist.
-- [ ] **Step 5: Implement `tools/as-root`** in Bash. Change to `/`, start `unshare --mount --propagation private`, unmount every mount of type `9p`, `drvfs` or
-  `virtiofs` in it, cover `/run/WSL` with an empty `tmpfs` and clear `WSL_INTEROP`, look through `/proc/self/mounts` again, then `exec` the command from `$HOME/cloud-build`.
-- [ ] **Step 6:** Run `wsl -d cloud -u root -- /mnt/d/Documents/projects/systems/tools/test-as-root`. Expected: all pass. Commit: `Tools: root commands can't reach the Windows drives`.
-- [ ] **Step 7: Write and run `tools/setup.sh`** as root (safe to repeat): `build-essential`, `gdb`, `git`, `python3`, Python's test package, `sqlite3`, `libjemalloc2`,
-  the mimalloc library, `debootstrap`. Look up the exact package names in Ubuntu 26.04 first. This is the one script that runs outside `as-root`, because it changes the system on purpose. Commit.
+**Files:** Create `tools/check-bpf.c`
 
-### Task 2: Will projects 7 and 8 work here?
-
-**Files:** Create `tools/check-kvm.c`, `tools/check-bpf.c`, `tools/Makefile`
-
-- [ ] **Step 1: `check-kvm.c`:** open `/dev/kvm`, check that the API version is 12, create a machine with one page of memory holding `hlt`, run it in real mode, and
-  print `kvm: ok` if the exit reason is `KVM_EXIT_HLT`. Any failure prints the step and `errno`, and exits with 1.
-- [ ] **Step 2: `check-bpf.c`:** check that `/sys/kernel/btf/vmlinux` exists, load a tracepoint program of two instructions (`r0 = 0; exit`) with the raw `bpf` system call,
-  attach it to `raw_syscalls/sys_enter` through `perf_event_open`, and print `bpf: ok`. No extra library.
-- [ ] **Step 3:** Load the `kvm_intel` module, then run both through `tools/as-root`. Expected: `kvm: ok` and `bpf: ok`.
-- [ ] **Step 4:** Write the result, with the kernel version, into the design's "What we don't know yet" section, and commit. **If one fails, stop and bring Arul the options before Task 3.**
+- [ ] **Step 1:** Check that `/sys/kernel/btf/vmlinux` exists, load a tracepoint program of two instructions (`r0 = 0; exit`) with the raw `bpf` system call,
+  attach it to `raw_syscalls/sys_enter` through `perf_event_open`, and print `bpf: ok`. Any failure prints the step and `errno`, and exits with 1. No extra library.
+- [ ] **Step 2:** Run it without root. Expected: fails with `EPERM` at loading, which shows that failures are reported. Then Arul runs it with `sudo`. Expected: `bpf: ok`.
+- [ ] **Step 3:** Write the result, with the kernel version, into the design, and commit. If it fails, tell Arul, and go on with Task 3: only project 7 depends on it.
 
 ### Task 3: One free list
 
@@ -187,8 +165,8 @@ new segment first collects one idle heap, so its empty segments go back. Heaps a
   - Python: `PYTHONMALLOC=malloc python3 -m test test_json test_dict test_list test_re test_threading`.
   - Git: clone this repo locally, `git fsck --full` and `git gc`; exit code 0, and `git rev-parse HEAD` equals the original's.
   - SQLite: insert 500,000 rows, make an index, and `pragma integrity_check` prints `ok`.
-- [ ] **Step 2: Write failing `old-libc.sh`:** `objdump -T liballoc.so` shows no version above `GLIBC_2.34`. Then, through `tools/as-root`, make a minimal Debian 12 in `$HOME/cloud-build/debian12` with `debootstrap` (once), copy `liballoc.so`
-  in, and run `perl -e 'print "ok"'` in it with `chroot`, ours preloaded and the stats line present.
+- [ ] **Step 2: Write failing `old-libc.sh`:** `objdump -T liballoc.so` shows no version above `GLIBC_2.34`. Then start a `debian:12` container with Podman, without root, with the library
+  mounted read-only, and run `perl -e 'print "ok"'` in it, ours preloaded and the stats line present.
 - [ ] **Step 3:** Run and see them fail. **Step 4:** Implement `stats.c`. It walks all heaps at exit and formats numbers itself. Fix what the real programs find, with a test in `unit.c` or `threads.c` for each.
 - [ ] **Step 5:** Run `make real`. Expected: all pass. Commit: `Allocator: runs Python, Git and SQLite`.
 
@@ -220,7 +198,7 @@ new segment first collects one idle heap, so its empty segments go back. Heaps a
 `mermaid.min.js` and `mermaid-init.js` from `../backend/book/`
 
 - [ ] **Step 1:** `book.toml` as in the backend repo, with the title `A Cloud From Scratch` and no repository links until publishing.
-- [ ] **Step 2:** Write the four opening chapters. *Setting Up* gives the Task 1 steps and says why `as-root` exists. *Just Enough C* covers pointers, structs, casts, the preprocessor, undefined behaviour and `_Atomic`, each next to its Rust or Go
+- [ ] **Step 2:** Write the four opening chapters. *Setting Up* covers Fedora and Ubuntu, in a virtual machine or directly, and says why to take a snapshot. *Just Enough C* covers pointers, structs, casts, the preprocessor, undefined behaviour and `_Atomic`, each next to its Rust or Go
   counterpart, with every example compiled. *The Big Picture* shows the eight projects and the finale, and marks what exists.
 - [ ] **Step 3:** Run `python book/check_links.py` and `mdbook build book`. Expected: no errors. Commit: `Book: opening chapters`.
 
@@ -241,6 +219,6 @@ new segment first collects one idle heap, so its empty segments go back. Heaps a
 
 - [ ] **Step 1:** `README.md` has the table of eight projects with their status, the quick start, what the allocator does and its measured numbers. `AGENTS.md` gets the check commands and an "easy to get wrong" list, starting with the order in Task 5.
 - [ ] **Step 2:** `ci.yml` runs `make test tsan real` and the book checks on `ubuntu-latest`. `pages.yml` is the backend repo's. Neither runs before the repo is published, and the README doesn't claim otherwise.
-- [ ] **Step 3:** With Arul's yes, install a second, empty Ubuntu named `cloud-clean` on D:, clone the repo there and follow the README and *Setting Up* word for word. Fix what doesn't work. Ask Arul before deleting it.
+- [ ] **Step 3:** In a fresh `fedora:44` container, clone the repo and follow the README and *Setting Up* word for word. Fix what doesn't work.
 - [ ] **Step 4:** A fresh reviewer who hasn't seen this work reads code, tests and chapters against the design. Fix every important finding, with a test where code was wrong. Run `make test tsan real plant` and the book checks one last time.
 - [ ] **Step 5:** Commit: `Allocator: README, CI and review fixes`. Tell Arul what's done, what stays slower or limited, and ask about publishing. Project 2 starts with its own short design.

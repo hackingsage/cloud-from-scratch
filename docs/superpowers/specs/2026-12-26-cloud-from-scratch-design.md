@@ -41,7 +41,7 @@ what they take for granted when they call `malloc`, open a socket or start a pro
 
 - Eight toys. Each project must do its job for at least one real program that we didn't write.
 - Starting project N+1 while project N has missing chapters or failing tests.
-- A bug in a root-level test that damages files on the Windows drives.
+- A bug in a root-level test that damages Arul's own files.
 
 ## Approaches considered
 
@@ -72,8 +72,8 @@ in `vm/`, and the book compares start time, memory and speed. The ledger is writ
 `alloc/` serves PostgreSQL only. `net/` stays out of the finale: the containers use Linux's own TCP, and `net/` is compared with it in its own part.
 
 The ledger is built from its public repo at a fixed commit, and its image is put together by a script. The PostgreSQL image may carry an older
-C library than our Linux, so `liballoc.so` must also be built to load there. Project 1 tests that by starting a program in an older
-Ubuntu's or Debian's files.
+C library than our Linux, so `liballoc.so` must also be built to load there. Project 1 tests that by starting a program in
+a Debian 12 container.
 
 **Where it stops, to keep the depth even:**
 
@@ -121,24 +121,22 @@ reading list. Expect 5 to 8 chapters per project, about 50 in all. Every project
 
 ## Working on this laptop
 
-**Linux.** Everything runs in WSL2, which is on this laptop with no Linux installed. The pick is Ubuntu 26.04 LTS, installed on
-D: under its own name, `cloud`, because D: has more free space than C:. Arul confirms the install first.
+**Linux.** Projects 1 to 7 run in Arul's Fedora virtual machine (Fedora 44, kernel 7.3, VMware Workstation, 8 processors, 16 GB). It replaced an
+earlier plan to install Ubuntu in WSL, on 2026-12-26 with Arul's OK. Claude works there over SSH as Arul's normal user, with a key made only for this.
 
-**What we know about its kernel.** Microsoft's published build settings for this WSL kernel (6.6.87.2) include eBPF with type
-information, KVM, `io_uring`, cgroups, namespaces, overlayfs and virtual network cards.
+**Root.** Claude has no root access. Project 1 doesn't need any beyond installing packages. When a step needs root, Arul runs the command. How
+projects 6 and 7 are tested, which need root all the time, is decided in their designs.
 
-**What we don't know yet.** Whether KVM works in practice, because WSL is itself a virtual machine. So setup, before
-project 1, runs two small checks: start an empty KVM virtual machine, and load a one-line eBPF program. If either fails,
-Claude brings Arul the options for project 7 or 8 then, not after six projects.
+**Protecting files.** The machine shares no folders with Windows, so nothing in it reaches the Windows drives. The snapshot `before-cloud` brings the
+machine back to how it was. Arul's own folders are in there too, so tests stay inside `~/cloud-build`.
 
-**Protecting Windows files.** WSL shows the Windows drives under `/mnt`, and root there can delete from them. So every test or demo that
-needs root goes through `tools/as-root`. It starts a private view of the file system, detaches the Windows drives in it, and refuses to
-continue if one is still visible. It also blocks starting Windows programs from Linux. It works on a copy of the build inside Linux. The first test of this tool proves that a write to `/mnt/d` fails.
+**The virtual machine project.** Project 8 needs KVM, and Fedora has no `/dev/kvm`, because VMware here runs on top of Windows' Hyper-V. The plan for project 8 is a small
+Linux in WSL2, whose published build settings include KVM. **That it works there is not tested**, and can't be before a Linux is installed in WSL. If it doesn't
+work, Claude brings Arul the options in project 8's design. An early check covers eBPF for project 7.
 
-**Where files live.** The source is on D:. Build output, test files and images live inside Linux, because the shared drives are slow and
-lack features that overlayfs and the storage tests need.
+**Where files live.** The source is on D:. It's copied to `~/cloud-src` in Fedora for every run, and that copy is never edited. Build output goes to `~/cloud-build`.
 
-**Measurements.** WSL adds a virtual machine and a virtual disk, so every result says "in WSL2 on a Core Ultra 9 185H".
+**Measurements.** The virtual machine and its virtual disk cost something, so every result says "in a Fedora VM on a Core Ultra 9 185H".
 Ours and the real one are always measured in the same run, at least three rounds, with nothing else running. Raw results go in `book/data/`.
 
 ## Project 1: the allocator
@@ -207,13 +205,13 @@ thread, and one real program. The book reports where ours loses.
 
 - Everything above works, and all tests pass, including with ThreadSanitizer.
 - The eight chapters and the opening chapters are written, the book builds, and its links check out.
-- The README's quick start works from a clean clone in a fresh Linux.
+- The README's quick start works from a clean clone in a fresh Fedora container.
 - An independent review is done, and its important findings are fixed.
 
 ## Needed from Arul
 
 - Approval of this design.
-- A yes before Linux is installed, with the exact command and size. A Linux user name and password are Arul's to choose.
+- Running the few commands that need root in Fedora. Claude never needs the password.
 - A yes before anything is published.
 
 ## Left to the builder
