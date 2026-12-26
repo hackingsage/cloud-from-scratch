@@ -17,8 +17,16 @@ ours() { # ours NAME COMMAND...: runs it with our allocator, and checks that it 
 export PYTHONMALLOC=malloc
 ours python python3 -c 'print(sum(len(str(i)) for i in range(1000000)))'
 # Its tests start more Pythons and check what those print, so our line would break them.
-LD_PRELOAD=$lib python3 -m test test_json test_dict test_list test_re test_threading >python-tests.out 2>&1 ||
-    { tail -n 20 python-tests.out; exit 1; }
+tests="test_json test_dict test_list test_re test_threading"
+failures() { grep -E '^(FAIL|ERROR): |^test_[a-z]+ (failed|crashed)' "$1" | sort; }
+if ! LD_PRELOAD=$lib python3 -m test $tests >python-tests.out 2>&1; then
+    # Is it us? Some Pythons fail a test of their own, for instance because of what else is installed.
+    python3 -m test $tests >python-plain.out 2>&1 || true
+    if [ -z "$(failures python-tests.out)" ] || [ "$(failures python-tests.out)" != "$(failures python-plain.out)" ]; then
+        tail -n 40 python-tests.out; echo "without our allocator:"; failures python-plain.out; exit 1
+    fi
+    echo "these fail without our allocator too:"; failures python-plain.out
+fi
 sed -n 's/^Total tests:/python tests /p' python-tests.out
 
 ours git-clone git clone -q --no-local "$repo" clone
