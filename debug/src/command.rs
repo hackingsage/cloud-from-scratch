@@ -24,6 +24,8 @@ const HELP: &[(&str, &str)] = &[
     ("locals", "all variables of this function"),
     ("backtrace", "who called this function, and who called them"),
     ("frame N", "look at line N of the backtrace"),
+    ("threads", "list them"),
+    ("thread N", "look at thread N, and step with it"),
     ("registers", ""),
     ("memory ADDRESS COUNT", "ADDRESS can be a register, such as $rsp"),
     ("disassemble [ADDRESS]", "the next ten instructions"),
@@ -122,6 +124,9 @@ impl Session {
                 for (i, v) in views.iter().enumerate() {
                     println!("#{i:<3}{}", self.describe(v));
                 }
+                if views.first().is_some_and(|v| v.frame.guessed) {
+                    println!("(nothing says who called the first one, so the rest is a guess)");
+                }
                 if let Some(why) = ending {
                     println!("I can't go further: {why}");
                 }
@@ -146,6 +151,26 @@ impl Session {
                 self.dbg.selected = n;
                 println!("#{n:<3}{}", self.describe(v));
                 self.show_source(&v.spot);
+            }
+            Some("threads") => {
+                let list: Vec<_> = self.dbg.process()?.threads.iter().map(|(&tid, t)| (t.number, tid)).collect();
+                for (number, tid) in list {
+                    let mark = if tid == self.dbg.current { '*' } else { ' ' };
+                    let place = match self.dbg.views(tid) {
+                        Ok((views, _)) if !views.is_empty() => self.describe(&views[0]),
+                        _ => "it has ended".into(),
+                    };
+                    println!("{mark} {number:<4}{place}");
+                }
+            }
+            Some("thread") => {
+                let n = number(rest)? as usize;
+                let Some((&tid, _)) = self.dbg.process()?.threads.iter().find(|(_, t)| t.number == n) else { fail!("there's no thread {n}") };
+                self.dbg.current = tid;
+                self.dbg.selected = 0;
+                let view = self.dbg.view()?;
+                println!("thread {n}: {}", self.describe(&view));
+                self.show_source(&view.spot);
             }
             Some("registers") => {
                 for (name, value) in register_list(&self.dbg.process()?.regs(self.dbg.current)?) {

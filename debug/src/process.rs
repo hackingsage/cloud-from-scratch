@@ -137,6 +137,16 @@ fn siginfo(tid: Tid) -> Option<libc::siginfo_t> {
     ptrace(libc::PTRACE_GETSIGINFO, tid, 0, &mut info as *mut _ as u64).ok().map(|_| info)
 }
 
+/// Has this thread run into something that it couldn't tell us yet?
+// ANCHOR: trap_waiting
+fn trap_waiting(tid: Tid) -> bool {
+    let mut list: [libc::siginfo_t; 32] = unsafe { std::mem::zeroed() };
+    let which = libc::ptrace_peeksiginfo_args { off: 0, flags: 0, nr: list.len() as i32 };
+    let count = ptrace(libc::PTRACE_PEEKSIGINFO, tid, &which as *const _ as u64, list.as_mut_ptr() as u64).unwrap_or(0);
+    list.iter().take(count as usize).any(|i| i.si_signo == libc::SIGTRAP)
+}
+// ANCHOR_END: trap_waiting
+
 fn open_mem(pid: Tid) -> Result<File> {
     File::options().read(true).write(true).open(format!("/proc/{pid}/mem")).map_err(|e| Error(format!("can't open the program's memory: {e}")))
 }
@@ -467,6 +477,13 @@ impl Process {
                     return Ok(Some(Event::Interrupted));
                 }
                 self.go_on(tid);
+            }
+            EVENT_STOP if self.mode == Mode::Still && trap_waiting(tid) => {
+                // It hit an `int3` just before we asked it to stop, and Linux reports our request first. If we left it at
+                // that, and removed the breakpoint, the signal would come later, and nobody would know what it means.
+                // With a signal waiting, it can't run a single instruction before it stops again.
+                thread.running = true;
+                let _ = ptrace(libc::PTRACE_CONT, tid, 0, 0);
             }
             // shortcut: a program that's stopped by SIGSTOP or Ctrl+Z goes on at once; PTRACE_LISTEN could keep it stopped
             _ => self.go_on(tid),

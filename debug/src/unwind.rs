@@ -29,6 +29,8 @@ pub struct Frame {
     pub signal: bool,
     /// `pc` is the address behind a call, not that of an instruction that's about to run.
     pub caller: bool,
+    /// Nothing says who called this function, but what's on the stack looks like it.
+    pub guessed: bool,
 }
 
 pub fn in_dwarf_order(r: &Regs) -> Registers {
@@ -39,7 +41,7 @@ pub fn in_dwarf_order(r: &Regs) -> Registers {
 // ANCHOR: callers
 pub fn callers(p: &Process, images: &Images, tid: Tid) -> Result<(Vec<Frame>, Option<String>)> {
     let registers = in_dwarf_order(&p.regs(tid)?);
-    let mut frame = Frame { pc: registers[RIP].unwrap_or(0), cfa: None, registers, vectors: p.vector_registers(tid).ok().map(Rc::new), signal: false, caller: false };
+    let mut frame = Frame { pc: registers[RIP].unwrap_or(0), cfa: None, registers, vectors: p.vector_registers(tid).ok().map(Rc::new), signal: false, caller: false, guessed: false };
     let mut frames: Vec<Frame> = Vec::new();
     loop {
         let result = undo(p, images, &mut frame, frames.is_empty());
@@ -58,7 +60,7 @@ pub fn callers(p: &Process, images: &Images, tid: Tid) -> Result<(Vec<Frame>, Op
             Err(e) => return Ok((frames, Some(e.to_string()))),
             Ok(None) => return Ok((frames, None)),
             // The kernel interrupts anywhere, so behind a signal the address is an instruction that hasn't run yet.
-            Ok(Some(registers)) => frame = Frame { pc: registers[RIP].unwrap_or(0), cfa: None, registers, vectors: None, signal: false, caller: !from_signal },
+            Ok(Some(registers)) => frame = Frame { pc: registers[RIP].unwrap_or(0), cfa: None, registers, vectors: None, signal: false, caller: !from_signal, guessed: false },
         }
     }
 }
@@ -67,7 +69,7 @@ pub fn callers(p: &Process, images: &Images, tid: Tid) -> Result<(Vec<Frame>, Op
 /// Only the newest frame, with the registers of its caller.
 pub fn newest(p: &Process, images: &Images, tid: Tid) -> Result<(Frame, Option<Registers>)> {
     let registers = in_dwarf_order(&p.regs(tid)?);
-    let mut frame = Frame { pc: registers[RIP].unwrap_or(0), cfa: None, registers, vectors: None, signal: false, caller: false };
+    let mut frame = Frame { pc: registers[RIP].unwrap_or(0), cfa: None, registers, vectors: None, signal: false, caller: false, guessed: false };
     let caller = undo(p, images, &mut frame, true)?;
     Ok((frame, caller))
 }
@@ -93,7 +95,33 @@ fn undo(p: &Process, images: &Images, frame: &mut Frame, first: bool) -> Result<
     {
         return result;
     }
-    apply(&rules.debug_frame, rules, at, p, loaded.bias, frame).unwrap_or_else(|| Err(Error("nothing says who called this function".into())))
+    if let Some(result) = apply(&rules.debug_frame, rules, at, p, loaded.bias, frame) {
+        return result;
+    }
+    // The C library leaves out the rules where a thread is started, and hand-written code may have none at all. If the
+    // newest function hasn't used the stack yet, the way back is right on top. We only believe it if there's a call.
+    let rsp = frame.registers[RSP].unwrap_or(0);
+    if first
+        && let Ok(back) = p.read_u64(rsp)
+        && is_behind_call(p, images, back)
+    {
+        let mut registers = frame.registers;
+        registers[RIP] = Some(back);
+        registers[RSP] = Some(rsp.wrapping_add(8));
+        frame.cfa = registers[RSP];
+        frame.guessed = true;
+        return Ok(Some(registers));
+    }
+    Err(Error("nothing says who called this function".into()))
+}
+
+fn is_behind_call(p: &Process, images: &Images, addr: u64) -> bool {
+    let mut before = [0; 7];
+    if images.find(addr).is_none() || p.read(addr.wrapping_sub(7), &mut before).is_err() {
+        return false;
+    }
+    // e8 and 4 bytes: call a fixed address. ff /2: call what a register or a place in memory says.
+    before[2] == 0xe8 || [0, 1, 3, 4, 5].iter().any(|&i| before[i] == 0xff && before[i + 1] >> 3 & 7 == 2)
 }
 
 fn rules_at<S: UnwindSection<Reader>>(section: &S, rules: &CallerRules, at: u64) -> Option<gimli::FrameDescriptionEntry<Reader>>
