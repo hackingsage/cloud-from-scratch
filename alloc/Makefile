@@ -1,5 +1,6 @@
 # make          both allocators, as libraries for LD_PRELOAD
 # make tsan     the thread tests again, watched by ThreadSanitizer
+# make real     Python, Git, SQLite and an old Debian use it
 # make test     the tests, one property at a time, then random programs
 OUT ?= $(HOME)/cloud-build/alloc
 CFLAGS = -std=gnu11 -D_GNU_SOURCE -O2 -g -Wall -Wextra -Werror -fPIC -fno-builtin -fvisibility=hidden -ftls-model=initial-exec -pthread
@@ -7,7 +8,7 @@ SEEDS ?= 20
 CALLS ?= 1000000
 SHELL = /bin/bash
 
-REAL = alloc.c segment.c
+REAL = alloc.c segment.c stats.c
 
 all: $(OUT)/libsimple.so $(OUT)/liballoc.so
 test: test-simple test-real
@@ -39,11 +40,15 @@ test-real: $(OUT)/unit-real $(OUT)/random-real $(OUT)/threads-real
 tsan: $(OUT)/threads-tsan
 	SCALE=10 $(OUT)/threads-tsan
 
+real: $(OUT)/liballoc.so
+	bash tests/real.sh $< $(OUT)/real
+	bash tests/old-libc.sh $<
+
 $(OUT):
 	mkdir -p $@
 
 clean:
 	rm -rf $(OUT)
 
-.PHONY: all test test-simple test-real tsan clean
+.PHONY: all test test-simple test-real tsan real clean
 .DELETE_ON_ERROR:

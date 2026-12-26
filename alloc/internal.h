@@ -57,7 +57,6 @@ struct heap {
     struct segment *open[2];        // SMALL and MEDIUM segments that have unused pages
     _Atomic(struct page *) pending; // pages with blocks that other threads freed
     struct heap *next_idle;
-    struct heap *next_all;
 };
 // ANCHOR_END: heap
 
@@ -78,4 +77,9 @@ static inline size_t class_size(unsigned c) {
 struct segment *segment_new(enum kind kind, size_t bytes, size_t align); // NULL if Linux has no memory left
 void segment_free(struct segment *s);
 struct segment *segment_of(const void *p); // NULL if the address isn't in one of our segments
+void segments_fork_child(void);
+
+struct totals { size_t mapped, peak, returned, in_blocks; }; // bytes
+struct totals segments_count(void); // only at exit: from then on, no segment goes back to Linux
+
 _Noreturn void die(const char *message);

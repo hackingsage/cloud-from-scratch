@@ -237,10 +237,9 @@ static inline struct page *find_page(struct segment *s, const void *p) {
 
 // ---- Heaps ----------------------------------------------------------------------------------------------------------
 
-// Guards the lists below. Recursive, because another library's fork handler may allocate while we hold it for a fork.
+// Guards the list below. Recursive, because another library's fork handler may allocate while we hold it for a fork.
 static pthread_mutex_t heaps_lock = PTHREAD_RECURSIVE_MUTEX_INITIALIZER_NP;
 static struct heap *idle_first, *idle_last; // heaps of threads that ended
-static struct heap *all_heaps;
 static pthread_key_t at_thread_exit;
 static bool started;
 
@@ -282,10 +281,6 @@ static struct heap *heap_get(void) {
     if (!h) {
         h = mmap(NULL, sizeof *h, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
         if (h == MAP_FAILED) return NULL;
-        pthread_mutex_lock(&heaps_lock);
-        h->next_all = all_heaps;
-        all_heaps = h;
-        pthread_mutex_unlock(&heaps_lock);
     }
     my_heap = h; // before the next line, which may call malloc
     if (started) pthread_setspecific(at_thread_exit, h);
@@ -306,7 +301,10 @@ static void heap_retire(void *h) {
 // shortcut: the child loses what's in the heaps of the threads that it doesn't have; most children call exec soon anyway
 static void before_fork(void) { pthread_mutex_lock(&heaps_lock); }
 static void after_fork_parent(void) { pthread_mutex_unlock(&heaps_lock); }
-static void after_fork_child(void) { heaps_lock = (pthread_mutex_t)PTHREAD_RECURSIVE_MUTEX_INITIALIZER_NP; }
+static void after_fork_child(void) {
+    heaps_lock = (pthread_mutex_t)PTHREAD_RECURSIVE_MUTEX_INITIALIZER_NP;
+    segments_fork_child();
+}
 // ANCHOR_END: fork
 
 __attribute__((constructor)) static void start(void) {
