@@ -14,7 +14,7 @@ for name in $names; do
     (cd "$work/repo/debug" && timeout -k 5 240 cargo test >"$work/log" 2>&1)
     code=$?
     if grep -q '^error\[' "$work/log" || grep -q 'could not compile' "$work/log"; then echo "$name: doesn't compile"; grep -A5 '^error' "$work/log" | head; exit 1; fi
-    who=$(grep -oE '^test .* FAILED' "$work/log" | sed 's/^test //; s/ \.\.\. FAILED//' | tr '\n' ' ')
+    who=$(grep -oE '^test [a-z_]+ \.\.\. FAILED' "$work/log" | sed 's/^test //; s/ \.\.\. FAILED//' | tr '\n' ' ')
     [ $code = 124 ] && who="still running after 4 minutes. $who"
     if [ "$name" = none ]; then
         [ $code = 0 ] || { echo "fails without a mistake: $who"; exit 1; }

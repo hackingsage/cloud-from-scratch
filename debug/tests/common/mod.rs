@@ -118,7 +118,8 @@ for option in ("pagination off", "confirm off", "print inferior-events off", "pr
                "print elements unlimited", "print repeats unlimited", "print null-stop on", "print symbol off", "width 0", "breakpoint pending on"):
     gdb.execute("set " + option)
 def go(command):
-    gdb.execute(command, to_string=True)
+    # Its output would land in the middle of ours.
+    gdb.execute("run >/dev/null" if command == "run" else command, to_string=True)
     return gdb.selected_inferior().pid != 0
 def place(frame):
     line = frame.find_sal()
