@@ -1,6 +1,6 @@
 # A Cloud From Scratch: design
 
-Status: approved by Arul on 2026-12-26. Project 1, the allocator, is built. Project 2, the debugger, is next and needs its own short design.
+Status: approved by Arul on 2026-12-26. Project 1, the allocator, is built. Project 2, the debugger, has [its own design](2026-12-26-debugger-design.md).
 
 ## What and why
 
@@ -58,7 +58,7 @@ Who writes the code was a separate choice. The others were Arul writing everythi
 | # | Folder | Language | What it is | The hard part it teaches | Real program it must work with | Connects to |
 |---|---|---|---|---|---|---|
 | 1 | `alloc/` | C | A memory allocator that replaces `malloc` | Fragmentation, threads, memory freed by another thread | Python, Git, SQLite | - |
-| 2 | `debug/` | Rust | A debugger: breakpoints, stepping, variables, backtraces | `ptrace`, signals, machine code, debug information | Programs built by GCC | Finds planted memory bugs in programs running on `alloc/` |
+| 2 | `debug/` | Rust | A debugger: breakpoints, stepping, variables, backtraces | `ptrace`, signals, machine code, debug information | mimalloc's stress test | Finds planted memory bugs in programs running on `alloc/` |
 | 3 | `runtime/` | Rust | An async runtime: tasks, timers, sockets | Wakeups that get lost, work stealing, `epoll` | `curl` against its example server | Its allocations can go through `alloc/` |
 | 4 | `net/` | Rust | A TCP/IP stack on a virtual network card | Lost and reordered packets, congestion | `curl`, `ping`, and Linux's own TCP on the other side | Its connections are `runtime/` sockets |
 | 5 | `store/` | Rust | A storage engine: B+tree, write-ahead log, transactions | Crashes halfway through a write, readers next to a writer | `redis-cli`, through a small server | The server runs on `runtime/` |
@@ -113,7 +113,7 @@ exercises with folded solutions, and a link checker.
 It opens with How to Read This Book, Setting Up, Just Enough C, and The Big Picture. It ends with a glossary, decision log and
 reading list. Expect 5 to 8 chapters per project, about 50 in all. Every project's last chapter is **The Real One**:
 
-1. A guided read of the real project at a fixed version: mimalloc, BugStalker, Tokio, smoltcp, redb, runc, bpftrace, Firecracker.
+1. A guided read of the real project at a fixed version: mimalloc, Delve, Tokio, smoltcp, redb, runc, bpftrace, Firecracker.
    Each project's design confirms its pick, and that it's active and takes outside contributions.
 2. What it does that ours doesn't, and why.
 3. How to build it, run its tests, and pick a first issue.
