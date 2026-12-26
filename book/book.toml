@@ -9,6 +9,8 @@ src = "src"
 default-theme = "light"
 preferred-dark-theme = "ayu"
 smart-punctuation = true
+git-repository-url = "https://github.com/hackingsage/cloud-from-scratch"
+edit-url-template = "https://github.com/hackingsage/cloud-from-scratch/edit/main/book/{path}"
 additional-js = ["mermaid.min.js", "mermaid-init.js"]
 
 [output.html.fold]

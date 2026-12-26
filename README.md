@@ -2,6 +2,9 @@
 
 *by [Arul Tripathi](https://github.com/hackingsage)*
 
+[![Read the book](https://img.shields.io/badge/read%20the%20book-A%20Cloud%20From%20Scratch-blue?style=for-the-badge)](https://hackingsage.github.io/cloud-from-scratch/)
+[![CI](https://github.com/hackingsage/cloud-from-scratch/actions/workflows/ci.yml/badge.svg)](https://github.com/hackingsage/cloud-from-scratch/actions/workflows/ci.yml)
+
 What runs under every server, built for real: from a memory allocator up to a virtual machine, with a book that explains the code.
 It's the systems companion of [Inference From Scratch](https://github.com/hackingsage/inference-engine) and
 [Ultimate Backend Engineer](https://github.com/hackingsage/ultimate-backend-engineer), and goes below both.
@@ -19,7 +22,9 @@ It's the systems companion of [Inference From Scratch](https://github.com/hackin
 
 ## The book
 
-It starts at [`book/src/README.md`](book/src/README.md), and assumes basic Rust and Go, but no C. To read it in a browser:
+**[hackingsage.github.io/cloud-from-scratch](https://hackingsage.github.io/cloud-from-scratch/)**
+
+It assumes basic Rust and Go, but no C. To read it locally:
 
 ```bash
 cargo install mdbook@0.5.4 mdbook-mermaid@0.17.1
@@ -34,17 +39,16 @@ You need Linux on an x86-64 processor, with GCC, Make and Python. On Fedora:
 sudo dnf install gcc make git python3
 ```
 
-In the folder of this repository:
-
 ```bash
-cd alloc
+git clone https://github.com/hackingsage/cloud-from-scratch
+cd cloud-from-scratch/alloc
 make
 make test
 ALLOC_STATS=1 LD_PRELOAD=~/cloud-build/alloc/liballoc.so python3 -c 'print("hello")'
 ```
 
 The last command runs Python with our allocator, and prints what it used. The book's chapter
-[Setting Up Your Machine](book/src/start/setup.md) explains the rest.
+[Setting Up Your Machine](https://hackingsage.github.io/cloud-from-scratch/start/setup.html) explains the rest.
 
 ## Project 1: the memory allocator
 
@@ -67,7 +71,7 @@ Millions of pairs of `malloc` and `free` per second (medians of five rounds, in 
 | Large blocks (64 KiB to 1 MB), 16 threads | 0.53 | 2.69 | **2.79** | 0.50 |
 | Freed by another thread, 4 threads | 48 | **121** | 82 | 63 |
 
-SQLite is as fast with ours as with the others, within the noise. [How it was measured, and what to be careful about](book/src/alloc/proof.md);
+SQLite is as fast with ours as with the others, within the noise. [How it was measured, and what to be careful about](https://hackingsage.github.io/cloud-from-scratch/alloc/proof.html);
 [all numbers](book/data/alloc-bench.txt).
 
 It's made for learning. For real work, take mimalloc or jemalloc.

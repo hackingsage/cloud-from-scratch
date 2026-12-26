@@ -27,10 +27,9 @@ On Ubuntu or Debian: `sudo apt install gcc make git gdb sqlite3 podman`. Python'
 
 ## Get the code and run it
 
-In the folder of the repository:
-
 ```bash
-cd alloc
+git clone https://github.com/hackingsage/cloud-from-scratch
+cd cloud-from-scratch/alloc
 make
 make test
 ```
