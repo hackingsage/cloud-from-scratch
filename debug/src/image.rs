@@ -4,10 +4,12 @@ use crate::error::{Error, Result};
 use crate::fail;
 use crate::lines::Lines;
 use crate::process::Process;
+use crate::types::Names;
 use gimli::{EndianRcSlice, LittleEndian};
 use object::{Object, ObjectSection, ObjectSegment, ObjectSymbol};
 use std::os::unix::fs::MetadataExt;
 use std::path::{Path, PathBuf};
+use std::cell::OnceCell;
 use std::rc::Rc;
 
 pub type Reader = EndianRcSlice<LittleEndian>;
@@ -36,6 +38,7 @@ pub struct Image {
     /// Sorted by address.
     pub symbols: Vec<Symbol>,
     pub rules: CallerRules,
+    names: OnceCell<Names>,
     /// When the file was written, to compare it with its source.
     pub modified: Option<std::time::SystemTime>,
     /// (offset in the file, address) of each part that's loaded, both rounded down to 4 KiB
@@ -114,8 +117,14 @@ impl Image {
             units,
             symbols,
             rules: CallerRules { eh_frame, index, debug_frame, bases },
+            names: OnceCell::new(),
             modified: None,
         })
+    }
+
+    /// Read when somebody asks for the first time.
+    pub fn names(&self) -> &Names {
+        self.names.get_or_init(|| Names::read(self))
     }
 
     /// The name of the function or variable at this address, and how far into it we are.

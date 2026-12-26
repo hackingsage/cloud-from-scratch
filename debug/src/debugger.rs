@@ -5,6 +5,7 @@ use crate::fail;
 use crate::image::{Image, Images};
 use crate::place::Place;
 use crate::process::{Event, Process, Tid};
+use crate::values::Values;
 use crate::unwind::{self, Frame};
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
@@ -247,6 +248,19 @@ impl Debugger {
         spots
     }
     // ANCHOR_END: spots
+
+    pub fn values(&self) -> Result<Values<'_>> {
+        Ok(Values { process: self.process()?, images: &self.images })
+    }
+
+    /// The line of the backtrace that the user looks at.
+    pub fn view(&self) -> Result<View> {
+        let (mut views, _) = self.views(self.current)?;
+        if self.selected >= views.len() {
+            fail!("there's no frame {}", self.selected);
+        }
+        Ok(views.swap_remove(self.selected))
+    }
 
     /// Everything that a backtrace shows: a frame has more than one line if functions were inlined.
     pub fn views(&self, tid: Tid) -> Result<(Vec<View>, Option<String>)> {

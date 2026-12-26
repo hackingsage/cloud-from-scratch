@@ -99,7 +99,7 @@ fn at_every_instruction() {
 #[test]
 fn damaged_stack() {
     let out = session(&deep(&["-O0"]), &[], &["break deep.c:36", "run", "backtrace", "c"]);
-    out.has("#0  smash at deep.c:36");
+    out.has("#0  smash (n=1) at deep.c:36");
     out.has("0x1234 doesn't belong to any file");
     out.has("exited with code 0"); // it repairs itself
 }
@@ -107,7 +107,7 @@ fn damaged_stack() {
 #[test]
 fn selects_frames() {
     let out = session(&deep(&["-O0"]), &[], &["break bottom", "run", "frame 1", "frame 7", "frame 99"]);
-    out.has("#1  middle at deep_middle.c:4");
+    out.has("#1  middle (n=0, next=");
     out.has("->    4      int result = next(room[5]);");
     out.has("error: ");
 }
@@ -116,6 +116,6 @@ fn selects_frames() {
 fn called_a_bad_pointer() {
     let out = session(&program("nowhere", &[]), &[], &["run", "backtrace"]);
     out.has("got SIGSEGV at 0x0");
-    out.has("#1  call_it at nowhere.c:4");
-    out.has("#2  main at nowhere.c:9");
+    out.has("#1  call_it (f=0x0) at nowhere.c:4");
+    out.has("#2  main () at nowhere.c:9");
 }

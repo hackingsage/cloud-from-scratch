@@ -55,7 +55,7 @@ fn moved_to_next_line() {
     out.has("breakpoint 1 at shop.c:29, because line 28 has no code");
     out.has("breakpoint 3: shop.c:999 isn't in the program itself");
     out.has("breakpoint 4: there's no nowhere.c:1 with code");
-    out.has("sum at shop.c:29");
+    out.has(") at shop.c:29");
 }
 
 #[test]

@@ -591,6 +591,17 @@ impl Process {
         Ok(regs)
     }
 
+    /// xmm0 to xmm15
+    pub fn vector_registers(&self, tid: Tid) -> Result<[u128; 16]> {
+        let mut regs: libc::user_fpregs_struct = unsafe { std::mem::zeroed() };
+        ptrace(libc::PTRACE_GETFPREGS, tid, 0, &mut regs as *mut _ as u64).map_err(|e| Error(format!("can't read the registers: {}", e.desc())))?;
+        let mut all = [0; 16];
+        for (value, four) in all.iter_mut().zip(regs.xmm_space.chunks_exact(4)) {
+            *value = four.iter().rev().fold(0, |n, &part| n << 32 | part as u128);
+        }
+        Ok(all)
+    }
+
     pub fn set_regs(&self, tid: Tid, regs: &Regs) -> Result<()> {
         ptrace(libc::PTRACE_SETREGS, tid, 0, regs as *const _ as u64).map_err(|e| Error(format!("can't change the registers: {}", e.desc())))?;
         Ok(())

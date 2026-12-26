@@ -7,6 +7,7 @@ use crate::error::{Error, Result};
 use crate::expression::{Context, Registers, evaluate_number};
 use crate::image::{CallerRules, Images, Reader};
 use crate::process::{Process, Regs, Tid};
+use std::rc::Rc;
 use gimli::{CfaRule, Register, RegisterRule, UnwindContext, UnwindSection};
 
 pub const RSP: usize = 7;
@@ -22,6 +23,8 @@ pub struct Frame {
     /// for as long as the frame lives. So it's also the frame's name.
     pub cfa: Option<u64>,
     pub registers: Registers,
+    /// xmm0 to xmm15, only in the newest frame.
+    pub vectors: Option<Rc<[u128; 16]>>,
     /// Not a real function: here the kernel has called a signal handler.
     pub signal: bool,
     /// `pc` is the address behind a call, not that of an instruction that's about to run.
@@ -36,7 +39,7 @@ pub fn in_dwarf_order(r: &Regs) -> Registers {
 // ANCHOR: callers
 pub fn callers(p: &Process, images: &Images, tid: Tid) -> Result<(Vec<Frame>, Option<String>)> {
     let registers = in_dwarf_order(&p.regs(tid)?);
-    let mut frame = Frame { pc: registers[RIP].unwrap_or(0), cfa: None, registers, signal: false, caller: false };
+    let mut frame = Frame { pc: registers[RIP].unwrap_or(0), cfa: None, registers, vectors: p.vector_registers(tid).ok().map(Rc::new), signal: false, caller: false };
     let mut frames: Vec<Frame> = Vec::new();
     loop {
         let result = undo(p, images, &mut frame, frames.is_empty());
@@ -55,7 +58,7 @@ pub fn callers(p: &Process, images: &Images, tid: Tid) -> Result<(Vec<Frame>, Op
             Err(e) => return Ok((frames, Some(e.to_string()))),
             Ok(None) => return Ok((frames, None)),
             // The kernel interrupts anywhere, so behind a signal the address is an instruction that hasn't run yet.
-            Ok(Some(registers)) => frame = Frame { pc: registers[RIP].unwrap_or(0), cfa: None, registers, signal: false, caller: !from_signal },
+            Ok(Some(registers)) => frame = Frame { pc: registers[RIP].unwrap_or(0), cfa: None, registers, vectors: None, signal: false, caller: !from_signal },
         }
     }
 }
@@ -104,7 +107,7 @@ where
     let encoding = fde.cie().encoding();
     frame.signal = fde.is_signal_trampoline();
     let old = frame.registers;
-    let known = Context { process: p, registers: &old, cfa: None, frame_base: None, bias };
+    let known = Context { process: p, registers: &old, vectors: None, unit: None, cfa: None, frame_base: None, bias };
 
     Some((|| {
         let lost = |n: usize| Error(format!("register {n} is lost, and with it the way to the caller"));

@@ -9,4 +9,6 @@ pub mod image;
 pub mod lines;
 pub mod place;
 pub mod process;
+pub mod types;
 pub mod unwind;
+pub mod values;

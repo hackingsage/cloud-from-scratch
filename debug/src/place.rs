@@ -45,6 +45,63 @@ impl Place {
     }
 }
 
+/// A variable, and the way to a part of it: `*cart->prices[2]`
+#[derive(Debug, Clone, PartialEq)]
+pub struct Path {
+    pub name: String,
+    pub steps: Vec<Step>,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub enum Step {
+    Field(String),
+    Index(u64),
+    /// Go where a pointer points.
+    Follow,
+}
+
+impl Path {
+    pub fn parse(text: &str) -> Result<Path> {
+        let mut rest = text.trim();
+        let mut stars = 0;
+        while let Some(r) = rest.strip_prefix('*') {
+            (rest, stars) = (r.trim_start(), stars + 1);
+        }
+        let word = |s: &str| s.find(|c: char| !c.is_alphanumeric() && c != '_').unwrap_or(s.len());
+        let end = word(rest);
+        if end == 0 {
+            fail!("{text:?} isn't a variable, such as cart, *cart, cart->owner or cart->prices[2]");
+        }
+        let name = rest[..end].to_string();
+        rest = rest[end..].trim_start();
+        let mut steps = Vec::new();
+        while !rest.is_empty() {
+            if let Some(r) = rest.strip_prefix('[') {
+                let Some((index, r)) = r.split_once(']') else { fail!("a ] is missing") };
+                steps.push(Step::Index(number(index.trim())?));
+                rest = r.trim_start();
+                continue;
+            }
+            if let Some(r) = rest.strip_prefix("->") {
+                steps.push(Step::Follow);
+                rest = r.trim_start();
+            } else if let Some(r) = rest.strip_prefix('.') {
+                rest = r.trim_start();
+            } else {
+                fail!("I don't understand {rest:?}. I can follow ., ->, [2] and *, but not calculate");
+            }
+            let end = word(rest);
+            if end == 0 {
+                fail!("a field's name is missing at the end of {text:?}");
+            }
+            steps.push(Step::Field(rest[..end].into()));
+            rest = rest[end..].trim_start();
+        }
+        steps.extend(std::iter::repeat_n(Step::Follow, stars)); // in C, a star in front comes last
+        Ok(Path { name, steps })
+    }
+}
+
 /// `4198400` or `0x401000`
 pub fn number(text: &str) -> Result<u64> {
     let parsed = match text.strip_prefix("0x") {

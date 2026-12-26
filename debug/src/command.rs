@@ -1,10 +1,10 @@
 //! The commands, and what they print.
 
-use crate::debugger::{Debugger, Spot, Stop};
+use crate::debugger::{Debugger, Spot, Stop, View};
 use crate::error::Result;
 use crate::fail;
 use crate::image::Loaded;
-use crate::place::{Place, number};
+use crate::place::{Path, Place, number};
 use crate::process::{Regs, signal_name};
 use iced_x86::{Decoder, DecoderOptions, Formatter, GasFormatter, Instruction};
 use std::collections::HashSet;
@@ -17,6 +17,8 @@ const HELP: &[(&str, &str)] = &[
     ("break PLACE", "stop there. A place is FUNCTION, FILE:LINE or *ADDRESS"),
     ("breakpoints", "list them"),
     ("delete N", "remove breakpoint N"),
+    ("print VARIABLE", "also a part of it: cart->prices[2], *cart, cart->owner"),
+    ("locals", "all variables of this function"),
     ("backtrace", "who called this function, and who called them"),
     ("frame N", "look at line N of the backtrace"),
     ("registers", ""),
@@ -100,10 +102,23 @@ impl Session {
             Some("backtrace") => {
                 let (views, ending) = self.dbg.views(self.dbg.current)?;
                 for (i, v) in views.iter().enumerate() {
-                    println!("#{i:<3}{}", describe(&v.spot));
+                    println!("#{i:<3}{}", self.describe(v));
                 }
                 if let Some(why) = ending {
                     println!("I can't go further: {why}");
+                }
+            }
+            Some("print") => {
+                let path = Path::parse(rest)?;
+                let view = self.dbg.view()?;
+                let values = self.dbg.values()?;
+                println!("{}", values.show(&values.select(Some(&view), &path)?));
+            }
+            Some("locals") => {
+                let view = self.dbg.view()?;
+                let values = self.dbg.values()?;
+                for v in values.variables(&view) {
+                    println!("{} = {}", v.name, values.show(&v.value));
                 }
             }
             Some("frame") => {
@@ -111,7 +126,7 @@ impl Session {
                 let n = if rest.is_empty() { self.dbg.selected } else { number(rest)? as usize };
                 let Some(v) = views.get(n) else { fail!("there are only {} frames", views.len()) };
                 self.dbg.selected = n;
-                println!("#{n:<3}{}", describe(&v.spot));
+                println!("#{n:<3}{}", self.describe(v));
                 self.show_source(&v.spot);
             }
             Some("registers") => {
@@ -193,10 +208,29 @@ impl Session {
             Stop::Interrupted => "interrupted".into(),
             Stop::Done => "stopped".into(),
         };
-        let rip = self.dbg.process().and_then(|p| p.regs(self.dbg.current)).map_or(0, |r| r.rip);
-        let spots = self.dbg.spots(rip, false);
-        println!("thread {number} {what}: {}", describe(&spots[0]));
-        self.show_source(&spots[0]);
+        match self.dbg.view() {
+            Ok(view) => {
+                println!("thread {number} {what}: {}", self.describe(&view));
+                self.show_source(&view.spot);
+            }
+            Err(e) => println!("thread {number} {what}, but I can't say where: {e}"),
+        }
+    }
+
+    /// `add_item (cart=0x7f12a0400040, price=250) at shop.c:12`
+    fn describe(&self, view: &View) -> String {
+        let spot = &view.spot;
+        let Some(name) = &spot.function else { return spot.place() };
+        if view.frame.signal {
+            return name.to_string();
+        }
+        if spot.line == 0 {
+            return format!("{name}{}", spot.place());
+        }
+        let arguments = self.dbg.values().map_or(Vec::new(), |values| {
+            values.variables(view).iter().filter(|v| v.argument).map(|v| format!("{}={}", v.name, values.show_short(&v.value))).collect()
+        });
+        format!("{name} ({}) at {}", arguments.join(", "), spot.place())
     }
 
     /// The line itself, and the one before it.
@@ -214,15 +248,6 @@ impl Session {
             let mark = if i + 1 == spot.line as usize { "->" } else { "  " };
             println!("{mark} {:>4}  {text}", i + 1);
         }
-    }
-}
-
-fn describe(spot: &Spot) -> String {
-    match &spot.function {
-        Some(name) if name.starts_with('<') => name.to_string(),
-        Some(name) if spot.line == 0 => format!("{name}{}", spot.place()),
-        Some(name) => format!("{name} at {}", spot.place()),
-        None => spot.place(),
     }
 }
 

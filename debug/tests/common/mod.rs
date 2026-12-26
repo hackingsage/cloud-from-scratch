@@ -95,6 +95,16 @@ pub fn session_with(options: &[&str], program: &Path, args: &[&str], commands: &
     finish(child)
 }
 
+/// Without the random addresses that Linux gives each process, like GDB. Then addresses can be compared, except on the
+/// stack: it begins behind the environment variables, and GDB adds some.
+pub fn session_like_gdb(program: &Path, commands: &[&str]) -> Output {
+    let mut c = Command::new("setarch");
+    c.args(["-R", env!("CARGO_BIN_EXE_debug")]).arg(program).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped());
+    let mut child = c.spawn().unwrap();
+    let _ = child.stdin.take().unwrap().write_all((commands.join("\n") + "\n").as_bytes());
+    finish(child)
+}
+
 pub fn session(program: &Path, args: &[&str], commands: &[&str]) -> Output {
     session_with(&[], program, args, commands)
 }
