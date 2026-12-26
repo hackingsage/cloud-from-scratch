@@ -1,0 +1,4 @@
+book/book/
+__pycache__/
+.superpowers/
+.claude/worktrees/
