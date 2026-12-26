@@ -40,7 +40,10 @@ fn hidden() {
     let bytes = out.lines_with(&with_address);
     assert_eq!(bytes.len(), 2, "{}", out.all());
     assert_eq!(bytes[0], bytes[1]);
-    assert_eq!(out.lines_with(&format!("{add:#x}  push")).len(), 2, "{}", out.all());
+    // The first instruction depends on the compiler, but it must be the same one both times.
+    let instruction = format!("{add:#x}  ");
+    let first = out.lines_with(&instruction);
+    assert!(first.len() == 2 && first[0] == first[1], "{}", out.all());
     out.lacks("int3");
 }
 

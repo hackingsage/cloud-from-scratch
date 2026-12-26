@@ -88,7 +88,10 @@ fn a_started_program_ends_with_us() {
 
 #[test]
 fn cannot_join() {
-    for (pid, reason) in [("999999999", "no process"), ("1", "not permitted")] {
+    let root = unsafe { nix::libc::geteuid() } == 0; // who may join everybody
+    for (pid, reason) in
+        [("999999999", "no process"), ("1", "not permitted")].into_iter().take(2 - root as usize)
+    {
         let mut child = debug().args(["-p", pid]).spawn().unwrap();
         drop(child.stdin.take());
         let out = finish(child);

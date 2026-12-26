@@ -12,7 +12,7 @@ fn against_gdb() {
         let path = program("steps", flags);
         for how in ["step", "next"] {
             let script = format!(
-                "gdb.execute('break main', to_string=True)\ngo('run')\nwhile gdb.selected_frame().find_sal().line:\n    say(place(gdb.selected_frame()))\n    go('{how}')\n"
+                "gdb.execute('break main', to_string=True)\ngo('run')\nalive = True\nwhile alive and gdb.selected_frame().find_sal().line:\n    say(place(gdb.selected_frame()))\n    alive = go('{how}')\n"
             );
             let theirs: Vec<String> = gdb(&path, &[], &script)
                 .lines()

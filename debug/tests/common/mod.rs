@@ -118,7 +118,7 @@ pub fn session(program: &Path, args: &[&str], commands: &[&str]) -> Output {
 pub fn gdb(program: &Path, args: &[&str], script: &str) -> String {
     let start = r#"
 import gdb, os
-for option in ("pagination off", "confirm off", "print inferior-events off", "print thread-events off", "debuginfod enabled off",
+for option in ("pagination off", "confirm off", "print inferior-events off", "print thread-events off", "debuginfod enabled off", "debug-file-directory /does/not/exist",
                "print elements unlimited", "print repeats unlimited", "print null-stop on", "print symbol off", "width 0", "breakpoint pending on"):
     gdb.execute("set " + option)
 def go(command):

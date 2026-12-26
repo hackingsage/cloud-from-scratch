@@ -158,7 +158,16 @@ thread 1 changed s->user: 0 -> 7
 ->   16      last->user = 7;
 ```
 
-And there's somebody who shouldn't be there. `statistics` has just overwritten a pointer in our allocator's list. The program would crash much later, in some innocent `malloc`. If you've ever seen a crash *inside* `malloc` and blamed the C library, now you know what it usually was.
+And there's somebody who shouldn't be there. `statistics` has just overwritten a pointer in our allocator's list. What happens if nobody notices? Continue once more:
+
+```text
+> continue
+thread 1 got SIGSEGV at 0x7: alloc_small (size=<optimized out>) at alloc.c:213
+    212          struct block *b = page->free;
+->  213          page->free = b->next;
+```
+
+The crash comes later, in an innocent `malloc`, and at address `0x7`. That's the 7 that `statistics` wrote. If you've ever seen a crash *inside* `malloc` and blamed the C library, now you know what it usually was.
 
 > [!NOTE]
 > **What could be different**

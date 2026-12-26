@@ -171,9 +171,11 @@ fn hunts_a_use_after_free() {
         &["break end", "run", "watch s->user", "c", "backtrace", "c", "c"],
     );
     // First our own allocator writes its list into the free block. That's allowed.
-    out.has("  free_local (h=");
+    out.has("  free_local (");
     out.has("at alloc.c:");
     // And then somebody who shouldn't.
     out.has("-> 7");
     out.has("  statistics () at after_free.c:16");
+    // What happens if nobody notices: a crash in an innocent place, much later.
+    out.has("got SIGSEGV at 0x7: alloc_small (");
 }
