@@ -6,11 +6,19 @@ SEEDS ?= 20
 CALLS ?= 1000000
 SHELL = /bin/bash
 
-all: $(OUT)/libsimple.so
-test: test-simple
+REAL = alloc.c segment.c
+
+all: $(OUT)/libsimple.so $(OUT)/liballoc.so
+test: test-simple test-real
 
 $(OUT)/libsimple.so: simple.c api.h | $(OUT)
 	$(CC) $(CFLAGS) -shared -o $@ simple.c
+
+$(OUT)/liballoc.so: $(REAL) api.h internal.h | $(OUT)
+	$(CC) $(CFLAGS) -shared -o $@ $(REAL)
+
+$(OUT)/%-real: tests/%.c $(REAL) tests/test.h api.h internal.h | $(OUT)
+	$(CC) $(CFLAGS) -DALLOC_PREFIXED -DREAL -o $@ $< $(REAL)
 
 $(OUT)/%-simple: tests/%.c simple.c tests/test.h api.h | $(OUT)
 	$(CC) $(CFLAGS) -DALLOC_PREFIXED -o $@ $< simple.c
@@ -19,11 +27,15 @@ test-simple: $(OUT)/unit-simple $(OUT)/random-simple
 	$(OUT)/unit-simple
 	seq $(SEEDS) | xargs -P 4 -I{} $(OUT)/random-simple {} $(CALLS)
 
+test-real: $(OUT)/unit-real $(OUT)/random-real
+	$(OUT)/unit-real
+	seq $(SEEDS) | xargs -P 4 -I{} $(OUT)/random-real {} $(CALLS)
+
 $(OUT):
 	mkdir -p $@
 
 clean:
 	rm -rf $(OUT)
 
-.PHONY: all test test-simple clean
+.PHONY: all test test-simple test-real clean
 .DELETE_ON_ERROR:
