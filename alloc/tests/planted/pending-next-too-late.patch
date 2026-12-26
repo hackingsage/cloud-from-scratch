@@ -1,0 +1,18 @@
+--- a/alloc.c
++++ b/alloc.c
+@@ -153,14 +153,13 @@
+     while (page) {
+         // First this, then the blocks. Once `remote` is empty, another thread may put this page into `pending` again,
+         // and that overwrites pending_next.
+-        struct page *next = page->pending_next;
+         struct block *b = atomic_exchange_explicit(&page->remote, NULL, memory_order_acq_rel);
+         while (b) {
+             struct block *after = b->next;
+             free_local(h, page, b); // the last one may release the page, or even its segment
+             b = after;
+         }
+-        page = next;
++        page = page->pending_next;
+     }
+ }
+ // ANCHOR_END: heap_collect

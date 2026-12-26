@@ -1,0 +1,11 @@
+--- a/alloc.c
++++ b/alloc.c
+@@ -350,7 +350,7 @@
+         return NULL;
+     }
+     void *p = API(malloc)(total);
+-    if (p && total <= MEDIUM_MAX) memset(p, 0, total); // larger ones are new from Linux, and zero already
++    if (p && total <= SMALL_MAX) memset(p, 0, total); // larger ones are new from Linux, and zero already
+     return p;
+ }
+ 

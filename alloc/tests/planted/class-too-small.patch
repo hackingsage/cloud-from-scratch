@@ -1,0 +1,10 @@
+--- a/internal.h
++++ b/internal.h
+@@ -65,6 +65,7 @@
+ static inline unsigned size_class(size_t size) {
+     if (size <= 128) return size ? (size - 1) / 16 : 0;
+     unsigned top = 63 - __builtin_clzl(size - 1); // the highest bit that's set
++    if (size == 4097) return size_class(4096);
+     return 8 + (top - 7) * 8 + (((size - 1) >> (top - 3)) & 7);
+ }
+ 

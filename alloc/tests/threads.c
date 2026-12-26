@@ -179,21 +179,26 @@ static void *busy(void *number) {
     return NULL;
 }
 
-static void *come_and_go(void *unused) { // keeps the list of idle heaps busy
+static void *one_block(void *unused) {
+    (void)unused;
+    a_free(a_malloc(100));
+    return NULL;
+}
+
+static void *come_and_go(void *unused) { // keeps the lock of the idle heaps busy: a thread takes it when it starts and ends
     (void)unused;
     while (!stop) {
-        pthread_t t;
-        if (pthread_create(&t, NULL, short_life, (void *)0) == 0) pthread_join(t, NULL);
-        for (int j = 0; j < 10; j++) a_free(left_behind[0][j]);
+        pthread_t t[4];
+        for (int i = 0; i < 4; i++) CHECK(pthread_create(&t[i], NULL, one_block, NULL) == 0);
+        for (int i = 0; i < 4; i++) pthread_join(t[i], NULL);
     }
     return NULL;
 }
 
 static void test_fork_busy(void) {
-    pthread_t threads[9];
-    for (long i = 0; i < 8; i++) pthread_create(&threads[i], NULL, busy, (void *)i);
-    pthread_create(&threads[8], NULL, come_and_go, NULL);
-    for (int i = 0; i < 500 / scale; i++) {
+    pthread_t threads[8];
+    for (long i = 0; i < 8; i++) pthread_create(&threads[i], NULL, i < 2 ? busy : come_and_go, (void *)i);
+    for (int i = 0; i < 2000 / scale; i++) {
         pid_t child = fork();
         CHECK(child >= 0);
         if (child == 0) {
@@ -213,7 +218,7 @@ static void test_fork_busy(void) {
         CHECK(WIFEXITED(status) && WEXITSTATUS(status) == 0, "child %d ended with status %x", i, status);
     }
     stop = true;
-    for (int i = 0; i < 9; i++) pthread_join(threads[i], NULL);
+    for (int i = 0; i < 8; i++) pthread_join(threads[i], NULL);
 }
 
 static const struct test tests[] = {

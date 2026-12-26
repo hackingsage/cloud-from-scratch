@@ -1,4 +1,5 @@
 # make          both allocators, as libraries for LD_PRELOAD
+# make plant    do the tests notice when we break the allocator?
 # make tsan     the thread tests again, watched by ThreadSanitizer
 # make real     Python, Git, SQLite and an old Debian use it
 # make test     the tests, one property at a time, then random programs
@@ -44,11 +45,14 @@ real: $(OUT)/liballoc.so
 	bash tests/real.sh $< $(OUT)/real
 	bash tests/old-libc.sh $<
 
+plant:
+	bash tests/plant.sh $(OUT)-plant
+
 $(OUT):
 	mkdir -p $@
 
 clean:
 	rm -rf $(OUT)
 
-.PHONY: all test test-simple test-real tsan real clean
+.PHONY: all test test-simple test-real tsan real plant clean
 .DELETE_ON_ERROR:

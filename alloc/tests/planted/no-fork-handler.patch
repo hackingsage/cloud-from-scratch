@@ -1,0 +1,11 @@
+--- a/alloc.c
++++ b/alloc.c
+@@ -311,7 +311,7 @@
+     if (pthread_key_create(&at_thread_exit, heap_retire)) die("alloc: no room for a thread key\n");
+     started = true;
+     if (my_heap != &no_heap) pthread_setspecific(at_thread_exit, my_heap); // somebody allocated before us
+-    pthread_atfork(before_fork, after_fork_parent, after_fork_child);
++    (void)before_fork, (void)after_fork_parent, (void)after_fork_child;
+ }
+ 
+ // ---- What programs call ---------------------------------------------------------------------------------------------

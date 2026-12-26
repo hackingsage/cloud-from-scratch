@@ -1,0 +1,10 @@
+--- a/alloc.c
++++ b/alloc.c
+@@ -120,7 +120,6 @@
+     b->next = page->free;
+     page->free = b;
+     count_used(page, -1);
+-    if (page->full) page_link(h, page);
+     // The last page of a class stays, for the same reason as the last segment.
+     if (atomic_load_explicit(&page->used, memory_order_relaxed) == 0 && (page->next || page->prev)) page_release(h, page);
+ }

@@ -1,0 +1,20 @@
+--- a/alloc.c
++++ b/alloc.c
+@@ -289,7 +289,7 @@
+ 
+ // Runs when a thread ends. If another library's cleanup allocates after this, the thread gets a heap again, and
+ // this runs again.
+-static void heap_retire(void *h) {
++__attribute__((unused)) static void heap_retire(void *h) {
+     my_heap = &no_heap;
+     idle_give(h);
+ }
+@@ -308,7 +308,7 @@
+ // ANCHOR_END: fork
+ 
+ __attribute__((constructor)) static void start(void) {
+-    if (pthread_key_create(&at_thread_exit, heap_retire)) die("alloc: no room for a thread key\n");
++    if (pthread_key_create(&at_thread_exit, NULL)) die("alloc: no room for a thread key\n");
+     started = true;
+     if (my_heap != &no_heap) pthread_setspecific(at_thread_exit, my_heap); // somebody allocated before us
+     pthread_atfork(before_fork, after_fork_parent, after_fork_child);

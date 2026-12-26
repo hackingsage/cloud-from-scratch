@@ -1,0 +1,12 @@
+--- a/alloc.c
++++ b/alloc.c
+@@ -133,7 +133,8 @@
+     do {
+         if (first == b) die("alloc: block freed twice\n");
+         b->next = first;
+-    } while (!atomic_compare_exchange_weak_explicit(&page->remote, &first, b, memory_order_acq_rel, memory_order_relaxed));
++    } while (0);
++    atomic_store_explicit(&page->remote, b, memory_order_release);
+     if (first) return; // whoever left the first block tells the owner
+ 
+     // The page can't disappear before we're done: its owner still counts our block as used.
