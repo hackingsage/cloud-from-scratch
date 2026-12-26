@@ -12,6 +12,17 @@ pub enum Place {
     Function(String),
 }
 
+impl std::fmt::Display for Place {
+    fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
+        match self {
+            Place::Address(a) => write!(f, "*{a:#x}"),
+            Place::Line(Some(file), line) => write!(f, "{file}:{line}"),
+            Place::Line(None, line) => write!(f, "line {line}"),
+            Place::Function(name) => write!(f, "function {name}"),
+        }
+    }
+}
+
 impl Place {
     pub fn parse(text: &str) -> Result<Place> {
         let text = text.trim();

@@ -4,5 +4,7 @@ pub mod breakpoints;
 pub mod command;
 pub mod debugger;
 pub mod error;
+pub mod image;
+pub mod lines;
 pub mod place;
 pub mod process;

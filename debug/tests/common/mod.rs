@@ -99,6 +99,45 @@ pub fn session(program: &Path, args: &[&str], commands: &[&str]) -> Output {
     session_with(&[], program, args, commands)
 }
 
+/// Runs a Python script inside of GDB. It has the program loaded, and `go(command)`, which runs a command that lets the
+/// program go on, and returns False when the program has ended.
+pub fn gdb(program: &Path, args: &[&str], script: &str) -> String {
+    let start = r#"
+import gdb, os
+for option in ("pagination off", "confirm off", "print inferior-events off", "print thread-events off", "debuginfod enabled off",
+               "print elements unlimited", "print repeats unlimited", "print null-stop on", "print symbol off", "width 0", "breakpoint pending on"):
+    gdb.execute("set " + option)
+def go(command):
+    gdb.execute(command, to_string=True)
+    return gdb.selected_inferior().pid != 0
+def place(frame):
+    line = frame.find_sal()
+    return "%s %s:%d" % (frame.name(), os.path.basename(line.symtab.filename) if line.symtab else "", line.line)
+def say(*what):
+    print("GDB:", *what)
+"#;
+    let folder = Path::new(env!("CARGO_TARGET_TMPDIR")).join(std::process::id().to_string());
+    let file = folder.join(format!("{:?}.py", std::thread::current().id()));
+    std::fs::write(&file, format!("{start}{script}")).unwrap();
+    let mut command = Command::new("gdb");
+    command.args(["-q", "-nx", "-batch", "-x"]).arg(&file).arg("--args").arg(program).args(args);
+    let child = command.stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped()).spawn().expect("these tests need GDB");
+    let out = finish(child);
+    assert!(!out.stderr.contains("Traceback") && !out.stderr.contains("Error"), "{}", out.all());
+    out.stdout.lines().filter_map(|l| l.strip_prefix("GDB: ")).map(|l| format!("{l}\n")).collect()
+}
+
+/// "function file:line" of each stop in our output. The arguments are left out.
+pub fn stops(out: &Output) -> Vec<String> {
+    let mut found = Vec::new();
+    for line in out.stdout.lines().filter(|l| l.starts_with("thread ") && l.contains(" at ")) {
+        let Some((_, place)) = line.split_once(": ") else { continue };
+        let Some((function, at)) = place.rsplit_once(" at ") else { continue };
+        found.push(format!("{} {at}", function.split(" (").next().unwrap()));
+    }
+    found
+}
+
 pub fn alive(pid: u32) -> bool {
     // A process that has ended, but that nobody has asked about yet, is in state Z.
     std::fs::read_to_string(format!("/proc/{pid}/stat"))

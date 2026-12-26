@@ -1,11 +1,14 @@
 //! The commands, and what they print.
 
-use crate::debugger::{Debugger, Stop};
+use crate::debugger::{Debugger, Spot, Stop};
 use crate::error::Result;
 use crate::fail;
+use crate::image::Loaded;
 use crate::place::{Place, number};
 use crate::process::{Regs, signal_name};
 use iced_x86::{Decoder, DecoderOptions, Formatter, GasFormatter, Instruction};
+use std::collections::HashSet;
+use std::path::PathBuf;
 
 const HELP: &[(&str, &str)] = &[
     ("run", "start the program, or let it go on"),
@@ -26,11 +29,13 @@ const HELP: &[(&str, &str)] = &[
 
 pub struct Session {
     dbg: Debugger,
+    /// Source files that we've already warned about.
+    warned: HashSet<PathBuf>,
 }
 
 impl Session {
     pub fn new(dbg: Debugger) -> Session {
-        Session { dbg }
+        Session { dbg, warned: HashSet::new() }
     }
 
     pub fn greet(&mut self) {
@@ -77,11 +82,15 @@ impl Session {
             }
             Some("break") => {
                 let point = self.dbg.add_point(Place::parse(rest)?)?;
-                println!("breakpoint {} at {}", point.number, point.addrs.iter().map(|a| format!("{a:#x}")).collect::<Vec<_>>().join(", "));
+                if point.addrs.is_empty() {
+                    println!("breakpoint {}: {} isn't in the program itself. I'll look again when its libraries are loaded", point.number, point.place);
+                } else {
+                    println!("breakpoint {} at {}", point.number, point.text);
+                }
             }
             Some("breakpoints") => {
                 for p in &self.dbg.points {
-                    println!("{}  {:?}  {}", p.number, p.place, p.addrs.iter().map(|a| format!("{a:#x}")).collect::<Vec<_>>().join(", "));
+                    println!("{}  {}  {}", p.number, p.place, p.text);
                 }
             }
             Some("delete") => self.dbg.delete_point(number(rest)? as usize)?,
@@ -165,7 +174,34 @@ impl Session {
             Stop::Done => "stopped".into(),
         };
         let rip = self.dbg.process().and_then(|p| p.regs(self.dbg.current)).map_or(0, |r| r.rip);
-        println!("thread {number} {what}: {rip:#x}");
+        let spots = self.dbg.spots(rip, false);
+        println!("thread {number} {what}: {}", describe(&spots[0]));
+        self.show_source(&spots[0]);
+    }
+
+    /// The line itself, and the one before it.
+    fn show_source(&mut self, spot: &Spot) {
+        if spot.line == 0 {
+            return;
+        }
+        let Ok(source) = std::fs::read(&spot.file) else { return };
+        let newer = |l: &Loaded| l.image.path == spot.image && std::fs::metadata(&spot.file).and_then(|m| m.modified()).is_ok_and(|m| l.image.modified.is_some_and(|i| m > i));
+        if self.dbg.images.list.iter().any(newer) && self.warned.insert(spot.file.clone()) {
+            println!("(careful: {} was changed after the program was built)", spot.file.display());
+        }
+        let source = String::from_utf8_lossy(&source);
+        for (i, text) in source.lines().enumerate().skip((spot.line as usize).saturating_sub(2)).take(2.min(spot.line as usize)) {
+            let mark = if i + 1 == spot.line as usize { "->" } else { "  " };
+            println!("{mark} {:>4}  {text}", i + 1);
+        }
+    }
+}
+
+fn describe(spot: &Spot) -> String {
+    match &spot.function {
+        Some(name) if spot.line == 0 => format!("{name}{}", spot.place()),
+        Some(name) => format!("{name} at {}", spot.place()),
+        None => spot.place(),
     }
 }
 

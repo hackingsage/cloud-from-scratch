@@ -2,16 +2,44 @@
 
 use crate::error::{Error, Result};
 use crate::fail;
+use crate::image::{Image, Images};
 use crate::place::Place;
 use crate::process::{Event, Process, Tid};
 use std::ffi::OsString;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
+use std::rc::Rc;
 
 /// A breakpoint, as the user knows it. One place can be at several addresses.
 pub struct Point {
     pub number: usize,
     pub place: Place,
     pub addrs: Vec<u64>,
+    /// Where that is, in words.
+    pub text: String,
+}
+
+/// One level of "where are we": an inlined function has several of these at the same address.
+#[derive(Debug, Clone, Default)]
+pub struct Spot {
+    pub function: Option<Rc<str>>,
+    pub file: PathBuf,
+    /// 0 if there's no line.
+    pub line: u32,
+    /// How far into the function, if there's no line that could say it.
+    pub offset: u64,
+    /// The file that this code came from.
+    pub image: PathBuf,
+}
+
+impl Spot {
+    pub fn place(&self) -> String {
+        match (&self.function, self.line) {
+            (_, 1..) => format!("{}:{}", self.file.file_name().unwrap_or_default().to_string_lossy(), self.line),
+            (Some(_), 0) => format!("+{:#x} in {}", self.offset, self.image.display()),
+            (None, 0) if !self.image.as_os_str().is_empty() => format!("somewhere in {}", self.image.display()),
+            _ => "an unknown place".into(),
+        }
+    }
 }
 
 /// Why the program stands still, in words for the user.
@@ -32,6 +60,7 @@ pub struct Debugger {
     env: Vec<(OsString, OsString)>,
     quiet: bool,
     process: Option<Process>,
+    pub images: Images,
     /// The thread that the user looks at.
     pub current: Tid,
     pub points: Vec<Point>,
@@ -42,12 +71,14 @@ const AT_ENTRY: u64 = 9;
 
 impl Debugger {
     pub fn new(program: PathBuf, args: Vec<OsString>, env: Vec<(OsString, OsString)>, quiet: bool) -> Debugger {
-        Debugger { program, args, env, quiet, process: None, current: 0, points: Vec::new(), next_number: 1 }
+        Debugger { program, args, env, quiet, process: None, images: Images::default(), current: 0, points: Vec::new(), next_number: 1 }
     }
 
     pub fn join(pid: Tid) -> Result<Debugger> {
         let mut d = Debugger::new(PathBuf::from(format!("/proc/{pid}/exe")), Vec::new(), Vec::new(), false);
-        d.process = Some(Process::join(pid)?);
+        let process = Process::join(pid)?;
+        d.images = Images::load(&process)?;
+        d.process = Some(process);
         d.current = pid;
         Ok(d)
     }
@@ -71,6 +102,7 @@ impl Debugger {
         if self.running() {
             fail!("the program is running already");
         }
+        Image::open(&self.program, &self.program)?; // a clear message, if it isn't a program that we can debug
         self.process = Some(Process::start(&self.program, &self.args, &self.env, self.quiet)?);
         self.begin()
     }
@@ -100,6 +132,7 @@ impl Debugger {
             }
         }
         p.remove_breakpoint(entry)?;
+        self.images = Images::load(self.process()?)?;
         self.set_points();
         Ok(())
     }
@@ -114,17 +147,102 @@ impl Debugger {
 
     // ---- Breakpoints ----
 
-    fn addresses(&self, place: &Place) -> Vec<u64> {
+    /// The addresses of a place, and what to say about it.
+    // ANCHOR: resolve
+    fn resolve(&self, place: &Place) -> (Vec<u64>, String) {
+        let mut addrs = Vec::new();
+        let (mut text, mut reason) = (String::new(), String::new());
         match place {
-            Place::Address(a) => vec![*a],
-            _ => Vec::new(),
+            Place::Address(a) => {
+                addrs.push(*a);
+                text = format!("{a:#x}");
+            }
+            Place::Function(name) => {
+                for l in &self.images.list {
+                    let known = l.image.lines.functions_named(name);
+                    addrs.extend(known.iter().map(|f| l.image.lines.entry(f).wrapping_add(l.bias)));
+                    if known.is_empty() {
+                        // Without debug information, there's still the list of names.
+                        addrs.extend(l.image.symbols.iter().filter(|s| s.function && &*s.name == name).map(|s| s.addr.wrapping_add(l.bias)));
+                    }
+                }
+                if let Some(&a) = addrs.first() {
+                    text = self.spots(a, false).first().map_or(String::new(), |s| s.place());
+                }
+            }
+            Place::Line(file, line) => {
+                let Some(file) = file.clone().or_else(|| self.current_file()) else { return (addrs, text) };
+                let found: Vec<_> = self.images.list.iter().filter_map(|l| Some((l, l.image.lines.addresses_of(&file, *line)?))).collect();
+                let Some(best) = found.iter().map(|(_, (line, _))| *line).min() else { return (addrs, text) };
+                for (l, (_, list)) in found.iter().filter(|(_, (line, _))| *line == best) {
+                    addrs.extend(list.iter().map(|a| a.wrapping_add(l.bias)));
+                }
+                text = format!("{file}:{best}");
+                if best != *line {
+                    reason = format!(", because line {line} has no code");
+                }
+            }
         }
+        addrs.sort();
+        addrs.dedup();
+        if addrs.len() > 1 {
+            text += &format!(" and {} more", if addrs.len() == 2 { "1 place".into() } else { format!("{} places", addrs.len() - 1) });
+        }
+        (addrs, text + &reason)
+    }
+    // ANCHOR_END: resolve
+
+    /// The source file where the program stands, or the one with `main`.
+    fn current_file(&self) -> Option<String> {
+        let here = self.process().ok().and_then(|p| p.regs(self.current).ok()).and_then(|r| self.spots(r.rip, false).into_iter().find(|s| s.line != 0));
+        let main = || {
+            let l = self.images.list.iter().find(|l| !l.image.lines.functions_named("main").is_empty())?;
+            let main = *l.image.lines.functions_named("main").first()?;
+            let line = l.image.lines.line_at(l.image.lines.entry(main))?;
+            Some(l.image.lines.file(line.file)?.to_path_buf())
+        };
+        Some(here.map(|s| s.file).or_else(main)?.to_string_lossy().into_owned())
     }
 
+    /// Where an address is. The innermost function comes first. For the address behind a call, `caller` is true: the
+    /// call itself is what counts, and that's the instruction before.
+    // ANCHOR: spots
+    pub fn spots(&self, addr: u64, caller: bool) -> Vec<Spot> {
+        let Some((l, at)) = self.images.find(addr) else { return vec![Spot::default()] };
+        let (image, at) = (&l.image, if caller { at.wrapping_sub(1) } else { at });
+        let mut line = image.lines.line_at(at).map(|l| (l.file, l.line));
+        let mut spots = Vec::new();
+        for f in image.lines.functions_at(at) {
+            let (file, number) = line.unwrap_or((u32::MAX, 0));
+            spots.push(Spot {
+                function: Some(f.name.clone()),
+                file: image.lines.file(file).unwrap_or(Path::new("")).into(),
+                line: number,
+                offset: at.wrapping_sub(f.ranges.first().map_or(0, |r| r.0)),
+                image: image.path.clone(),
+            });
+            line = f.inlined_at; // the function around it stands at the call
+        }
+        if spots.is_empty() {
+            let symbol = image.symbol_at(at);
+            spots.push(Spot {
+                function: symbol.map(|(s, _)| s.name.clone()),
+                offset: symbol.map_or(0, |(_, into)| into),
+                image: image.path.clone(),
+                ..Spot::default()
+            });
+        }
+        spots
+    }
+    // ANCHOR_END: spots
+
     pub fn add_point(&mut self, place: Place) -> Result<&Point> {
-        let addrs = self.addresses(&place);
-        if addrs.is_empty() {
-            fail!("no such place");
+        if !self.running() && self.images.list.is_empty() {
+            self.images = Images::of_file(&self.program)?;
+        }
+        let (addrs, text) = self.resolve(&place);
+        if addrs.is_empty() && self.running() {
+            fail!("there's no {place} with code in this program");
         }
         let current = self.current;
         if let Some(p) = &mut self.process {
@@ -142,7 +260,7 @@ impl Debugger {
                 }
             }
         }
-        self.points.push(Point { number: self.next_number, place, addrs });
+        self.points.push(Point { number: self.next_number, place, addrs, text });
         self.next_number += 1;
         Ok(&self.points[self.points.len() - 1])
     }
@@ -162,12 +280,12 @@ impl Debugger {
     fn set_points(&mut self) {
         let mut points = std::mem::take(&mut self.points);
         for point in &mut points {
-            point.addrs = self.addresses(&point.place);
+            (point.addrs, point.text) = self.resolve(&point.place);
             if let Some(p) = &mut self.process {
                 point.addrs.retain(|&addr| p.set_breakpoint(addr).is_ok());
             }
             if point.addrs.is_empty() {
-                println!("breakpoint {} isn't anywhere in this program", point.number);
+                println!("breakpoint {}: there's no {} with code in this program", point.number, point.place);
             }
         }
         self.points = points;
