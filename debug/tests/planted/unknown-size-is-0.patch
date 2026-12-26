@@ -1,0 +1,11 @@
+--- a/src/types.rs
++++ b/src/types.rs
+@@ -293,7 +293,7 @@
+             | Kind::Enum { size, .. } => Some(size),
+             Kind::Pointer(_) => Some(8),
+             Kind::Array { element, count } if depth < 16 => {
+-                count?.checked_mul(self.size_below(Some(element), depth + 1)?)
++                count.unwrap_or(0).checked_mul(self.size_below(Some(element), depth + 1)?)
+             }
+             _ => None,
+         }

@@ -29,7 +29,7 @@ fn signals_are_not_lost() {
 #[test]
 fn signals_survive_detach() {
     // As many as possible are on their way when we let go. The program must get them, and must not stand still.
-    for _ in 0..30 {
+    for round in 0..40 {
         let mut target = Target(
             Command::new(program("signals", &[]))
                 .arg("wait")
@@ -47,7 +47,24 @@ fn signals_survive_detach() {
             libc::kill(pid, libc::SIGUSR1);
             libc::kill(pid, libc::SIGUSR2);
         }
-        d.say("stepi\nstepi\nbreak on_first\nc\nc\ndelete 1\ndetach");
+        d.say(
+            [
+                "detach",
+                "stepi\ndetach",
+                "stepi\nstepi\ndetach",
+                "stepi\nstepi\nbreak on_first\nc\nc\ndelete 1\ndetach",
+                "stepi\nstepi",
+            ][round % 5],
+        );
+        if round % 5 == 4 {
+            // The debugger has sent a signal of its own, and before that one arrives, a third one comes in between.
+            d.target();
+            // To the thread, as if it came from an instruction: Linux takes those first.
+            unsafe { libc::syscall(libc::SYS_tgkill, pid, pid, libc::SIGBUS) };
+            d.say("stepi");
+            d.hear("got SIGBUS");
+            d.say("detach");
+        }
         d.end();
         let start = std::time::Instant::now();
         while target.0.try_wait().unwrap().is_none() {

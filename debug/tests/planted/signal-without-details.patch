@@ -1,0 +1,11 @@
+--- a/src/process.rs
++++ b/src/process.rs
+@@ -599,7 +599,7 @@
+             let _ = ptrace(request, tid, 0, 0);
+             return;
+         };
+-        if let Some(info) = info {
++        if let Some(info) = info.filter(|_| false) {
+             let _ = ptrace(libc::PTRACE_SETSIGINFO, tid, 0, &info as *const _ as u64);
+         }
+         if !thread.signals.is_empty() {

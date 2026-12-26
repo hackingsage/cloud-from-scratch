@@ -57,6 +57,36 @@ If there's one, we let the thread go on once more. It can't run a single instruc
 >
 > That's not a flaky test. It's a bug with good camouflage. Run it a hundred times, write down everything when it fails, and don't rest until you can say *why*, step by step, as in the list above.
 
+## What another reader found
+
+When everything was done, somebody else read all of the code: a second AI, which hadn't seen how it was made. All tests were green, and I was satisfied. The answer was "not yet", with fourteen problems. The worst were in the oldest part, where nobody had looked for a while: signals.
+
+> [!IMPORTANT]
+> **Pause and predict**
+>
+> A program has a timer that sends it a signal every millisecond. The user types `next`. We take single steps, and one of them delivers the signal. Where is the program after this step?
+
+At the first instruction of its signal handler. Linux reports that with a `SIGTRAP`, but with another reason than for a normal step. We didn't know this reason, took the trap for the program's own, and passed it on. **That killed the program.**
+
+So before each step of a line, we now let the thread deal with its signals at full speed, until it's back at the same place:
+
+```rust
+{{#include ../../../debug/src/debugger.rs:run_handlers}}
+```
+
+And there was more. We kept *one* signal for each thread, so if two came, the first was lost. The cure is a queue. But Linux only accepts a signal from us when the thread has just stopped *because of* a signal. Otherwise it's thrown away, without an error. So we send the thread a signal of our own, wait until it arrives, and swap it for the right one:
+
+```rust
+{{#include ../../../debug/src/process.rs:restart}}
+```
+
+The first repair had mistakes, too. I found them because I ran every new test on the *old* code first. Three of nineteen passed there, so they proved nothing. I made them stricter, and then one of them failed on the *new* code: a step over a system call has yet another reason for its trap, and Linux calls it "breakpoint".
+
+> [!WARNING]
+> **Common mistake: a test that has never failed**
+>
+> A green test tells you something only if you know that it can turn red. Run it once without your repair. And let somebody read your code who doesn't know what you meant. You see what you wanted to write. They see what's there.
+
 ## Children
 
 `fork` copies the memory, and with it our `cc` bytes. We don't hold the child, so its first breakpoint would kill it. So we catch the moment of the `fork`, clean the child's memory, and let it go.
@@ -78,7 +108,7 @@ And with `exec`, the process becomes a different program. All our addresses mean
 
 Now to the best tool in this part. You often know *what* is wrong: this pointer has a value that nobody ever gave it. But who did it? It could be any line in the program.
 
-You could check the variable after every instruction. At 16 microseconds each, that takes forever. But the processor has four **debug registers**. You put an address into one, and it compares *every single write* of the program with it, in hardware, and at full speed.
+You could check the variable after every instruction. At 8 microseconds each, that takes forever. But the processor has four **debug registers**. You put an address into one, and it compares *every single write* of the program with it, in hardware, and at full speed.
 
 ```rust
 {{#include ../../../debug/src/process.rs:debug_registers}}
@@ -181,18 +211,18 @@ Five rounds, medians, in a Fedora VM on a Core Ultra 9 185H:
 
 | | Ours | GDB 18.1 |
 |---|---|---|
-| Start, and stop in `main` | **96 ms** | 364 ms |
-| The same, for mimalloc's stress test | **295 ms** | 357 ms |
-| Each stop at a breakpoint | **0.47 ms** | 1.10 ms |
-| 1,000 changes of a watched variable | **0.35 s** | 1.06 s |
+| Start, and stop in `main` | **41 ms** | 104 ms |
+| The same, for mimalloc's stress test | 108 ms | **106 ms** |
+| Each stop at a breakpoint | **0.11 ms** | 0.29 ms |
+| 1,000 changes of a watched variable | **0.13 s** | 0.34 s |
 | Most memory (stress test) | **45 MiB** | 64 MiB |
 
-Before anybody celebrates: GDB does far more at each stop. It knows twenty languages, looks for scripts, and keeps track of libraries that are loaded later. And the numbers varied a lot, by up to three times between rounds. They say that ours is fast enough. They don't say that it's better.
+Before anybody celebrates: GDB does far more at each stop. It knows twenty languages, looks for scripts, and keeps track of libraries that are loaded later. With a larger program, the lead is gone. And two hours before, *both* had been about 2.5 times slower, on the same machine. I don't know why. So compare two numbers only if they come from the same run. These say that ours is fast enough. They don't say that it's better.
 
 > [!IMPORTANT]
 > **Pause and predict**
 >
-> A single step takes 16 microseconds if the debugger and the program share one processor, and 111 if they don't. Shouldn't two processors be faster?
+> A single step takes 8 microseconds if the debugger and the program share one processor, and 35 if they don't. Shouldn't two processors be faster?
 
 Only one of them ever works. While the program takes its step, the debugger sleeps, and then the other way round. With two processors, a sleeping one has to be woken up each time, and in a virtual machine that's especially slow. More hardware doesn't help if the work is a conversation.
 
@@ -200,13 +230,13 @@ Only one of them ever works. While the program takes its step, the debugger slee
 
 1. Run the first hunt again, but stop at `main` and try `watch cart->owner` right there. Why doesn't it work, and what do you have to do first?
 2. The program calls `read(fd, buffer, 7)`, and you watch `buffer`. Nothing stops! Later the debugger says that the value has changed, "but not by an instruction of the program". Why doesn't the processor notice?
-3. In `stop_all`, what's the check for `is_zombie` about? The test program `crowd alone` shows it.
+3. `stop_all` calls `wait_for_any`, and that one checks whether the first thread `is_dead`. What's that about? The test program `crowd alone` shows it.
 
 <details>
 <summary><b>Solutions</b></summary>
 
 1. `cart` has no value yet, or a random one, so there's nothing to follow. Step over the line with `calloc` first.
 2. The kernel writes into the buffer, and it does so in its own way to the memory. The debug registers of your program only count while your program runs.
-3. `main` can end with `pthread_exit` while others go on. The first thread is then dead, but its number must stay until all are done. It will never answer our request to stop, and without the check we'd wait for it forever.
+3. `main` can end with `pthread_exit` while others go on. The first thread is then dead, but its number must stay until all are done. It will never answer our request to stop, and Linux doesn't tell us about its end before all others are done. Without the check we'd wait for it forever.
 
 </details>

@@ -1,79 +1,79 @@
-# 2026-12-26 16:20, Intel(R) Core(TM) Ultra 9 185H, 8 virtual processors, Linux 7.3.6-200.fc44.x86_64, in a VM
-# GNU gdb (Fedora Linux) 18.1-1.fc44; 5 rounds; load before: 0.96
+# 2026-12-26 18:21, Intel(R) Core(TM) Ultra 9 185H, 8 virtual processors, Linux 7.3.6-200.fc44.x86_64, in a VM
+# GNU gdb (Fedora Linux) 18.1-1.fc44; 5 rounds; load before: 0.54
 # round test debugger seconds MiB
-1 one_stop gdb 0.3648 62
-1 one_stop ours 0.2032 31
-1 10,000_stops ours 5.1477 30
-1 10,000_stops gdb 12.7032 62
-1 watch,_1,000_changes gdb 1.3026 62
-1 watch,_1,000_changes ours 0.4918 31
-1 hello_to_main gdb 0.4031 62
-1 hello_to_main ours 0.1391 30
-1 mimalloc_to_main ours 0.3481 45
-1 mimalloc_to_main gdb 0.3574 64
-1 single_step anywhere 144862 ns
-1 single_step on_one_processor 16169 ns
-2 one_stop gdb 0.5064 62
-2 one_stop ours 0.1033 30
-2 10,000_stops gdb 9.7208 62
-2 10,000_stops ours 5.1018 30
-2 watch,_1,000_changes gdb 1.0642 62
-2 watch,_1,000_changes ours 0.3480 30
-2 hello_to_main ours 0.2443 30
-2 hello_to_main gdb 0.3637 62
-2 mimalloc_to_main ours 0.3290 45
-2 mimalloc_to_main gdb 0.4407 65
-2 single_step anywhere 139763 ns
-2 single_step on_one_processor 18657 ns
-3 one_stop ours 0.1685 30
-3 one_stop gdb 0.3398 62
-3 10,000_stops gdb 14.3103 62
-3 10,000_stops ours 4.2646 30
-3 watch,_1,000_changes ours 0.4118 30
-3 watch,_1,000_changes gdb 1.6270 61
-3 hello_to_main ours 0.0960 30
-3 hello_to_main gdb 0.4440 61
-3 mimalloc_to_main gdb 0.3845 64
-3 mimalloc_to_main ours 0.2594 45
-3 single_step anywhere 111404 ns
-3 single_step on_one_processor 15656 ns
-4 one_stop gdb 0.3014 62
-4 one_stop ours 0.0951 30
-4 10,000_stops ours 4.8078 30
-4 10,000_stops gdb 11.3339 62
-4 watch,_1,000_changes gdb 0.9416 61
-4 watch,_1,000_changes ours 0.3154 30
-4 hello_to_main gdb 0.3156 62
-4 hello_to_main ours 0.0936 30
-4 mimalloc_to_main ours 0.2954 45
-4 mimalloc_to_main gdb 0.3291 65
-4 single_step anywhere 101742 ns
-4 single_step on_one_processor 20338 ns
-5 one_stop gdb 0.3041 63
-5 one_stop ours 0.1187 30
-5 10,000_stops ours 3.7659 30
-5 10,000_stops gdb 6.9239 62
-5 watch,_1,000_changes gdb 0.7090 62
-5 watch,_1,000_changes ours 0.2590 30
-5 hello_to_main ours 0.0724 30
-5 hello_to_main gdb 0.2111 61
-5 mimalloc_to_main ours 0.2083 45
-5 mimalloc_to_main gdb 0.2004 64
-5 single_step anywhere 62775 ns
-5 single_step on_one_processor 9104 ns
+1 one_stop ours 0.0417 31
+1 one_stop gdb 0.1083 62
+1 10,000_stops gdb 2.9713 62
+1 10,000_stops ours 1.2077 31
+1 watch,_1,000_changes gdb 0.3352 61
+1 watch,_1,000_changes ours 0.1295 31
+1 hello_to_main gdb 0.1068 61
+1 hello_to_main ours 0.0408 31
+1 mimalloc_to_main ours 0.1090 45
+1 mimalloc_to_main gdb 0.1067 64
+1 single_step anywhere 37635 ns
+1 single_step on_one_processor 7293 ns
+2 one_stop ours 0.0416 31
+2 one_stop gdb 0.0989 62
+2 10,000_stops gdb 3.0709 62
+2 10,000_stops ours 1.0997 31
+2 watch,_1,000_changes gdb 0.3416 61
+2 watch,_1,000_changes ours 0.1224 31
+2 hello_to_main ours 0.0403 31
+2 hello_to_main gdb 0.1040 61
+2 mimalloc_to_main gdb 0.1028 64
+2 mimalloc_to_main ours 0.1076 45
+2 single_step anywhere 38139 ns
+2 single_step on_one_processor 7686 ns
+3 one_stop gdb 0.1028 62
+3 one_stop ours 0.0365 31
+3 10,000_stops ours 1.1098 31
+3 10,000_stops gdb 3.0247 62
+3 watch,_1,000_changes ours 0.1255 31
+3 watch,_1,000_changes gdb 0.3299 61
+3 hello_to_main gdb 0.0990 61
+3 hello_to_main ours 0.0406 31
+3 mimalloc_to_main gdb 0.1064 63
+3 mimalloc_to_main ours 0.1019 45
+3 single_step anywhere 33474 ns
+3 single_step on_one_processor 7773 ns
+4 one_stop ours 0.0397 31
+4 one_stop gdb 0.1025 61
+4 10,000_stops ours 1.1422 31
+4 10,000_stops gdb 3.0076 62
+4 watch,_1,000_changes ours 0.1330 31
+4 watch,_1,000_changes gdb 0.3220 61
+4 hello_to_main gdb 0.1008 61
+4 hello_to_main ours 0.0442 31
+4 mimalloc_to_main ours 0.1016 45
+4 mimalloc_to_main gdb 0.1006 63
+4 single_step anywhere 33461 ns
+4 single_step on_one_processor 7634 ns
+5 one_stop ours 0.0413 31
+5 one_stop gdb 0.1023 63
+5 10,000_stops ours 1.1666 31
+5 10,000_stops gdb 2.9654 62
+5 watch,_1,000_changes gdb 0.3518 62
+5 watch,_1,000_changes ours 0.1245 31
+5 hello_to_main gdb 0.1035 62
+5 hello_to_main ours 0.0390 31
+5 mimalloc_to_main gdb 0.1068 64
+5 mimalloc_to_main ours 0.1088 45
+5 single_step anywhere 35179 ns
+5 single_step on_one_processor 7773 ns
 
 # medians (lowest to highest)
-one stop              ours       118.7 ms  (95.1 to 203.2)      30 MiB
-one stop              gdb        339.8 ms  (301.4 to 506.4)      62 MiB
-10,000 stops          ours      4807.8 ms  (3765.9 to 5147.7)      30 MiB
-10,000 stops          gdb      11333.9 ms  (6923.9 to 14310.3)      62 MiB
-watch, 1,000 changes  ours       348.0 ms  (259.0 to 491.8)      30 MiB
-watch, 1,000 changes  gdb       1064.2 ms  (709.0 to 1627.0)      62 MiB
-hello to main         ours        96.0 ms  (72.4 to 244.3)      30 MiB
-hello to main         gdb        363.7 ms  (211.1 to 444.0)      62 MiB
-mimalloc to main      ours       295.4 ms  (208.3 to 348.1)      45 MiB
-mimalloc to main      gdb        357.4 ms  (200.4 to 440.7)      64 MiB
-each stop at a breakpoint, ours: 469 us
-each stop at a breakpoint, gdb: 1100 us
-one single step, ours, both programs anywhere: 111.4 us (62.8 to 144.9)
-one single step, ours, both programs on one processor: 16.2 us (9.1 to 20.3)
+one stop              ours        41.3 ms  (36.5 to 41.7)      31 MiB
+one stop              gdb        102.5 ms  (98.9 to 108.3)      62 MiB
+10,000 stops          ours      1142.2 ms  (1099.7 to 1207.7)      31 MiB
+10,000 stops          gdb       3007.6 ms  (2965.4 to 3070.9)      62 MiB
+watch, 1,000 changes  ours       125.5 ms  (122.4 to 133.0)      31 MiB
+watch, 1,000 changes  gdb        335.2 ms  (322.0 to 351.8)      61 MiB
+hello to main         ours        40.6 ms  (39.0 to 44.2)      31 MiB
+hello to main         gdb        103.5 ms  (99.0 to 106.8)      61 MiB
+mimalloc to main      ours       107.6 ms  (101.6 to 109.0)      45 MiB
+mimalloc to main      gdb        106.4 ms  (100.6 to 106.8)      64 MiB
+each stop at a breakpoint, ours: 110 us
+each stop at a breakpoint, gdb: 291 us
+one single step, ours, both programs anywhere: 35.2 us (33.5 to 38.1)
+one single step, ours, both programs on one processor: 7.7 us (7.3 to 7.8)

@@ -80,6 +80,11 @@ How do we know that we keep to it? At 60 instructions in a row, in three functio
 >
 > A bit field such as `signed int minus : 5` begins in the middle of a byte. DWARF 5 counts the bits from the start of the struct. DWARF 4 counts them from the *other end*, how many bits are above it. My first version read both in the same way. It printed -3, and the right value was -9. No error, no warning. The comparison with GDB found it, because one of its three builds uses `-gdwarf-4`.
 
+> [!WARNING]
+> **Common mistake: a zero in disguise**
+>
+> We had this rule from the first day, and still broke it. In `int m[n][n]`, the size of a row is only known while the program runs. Our function for sizes returned 0 for "I don't know". So all rows began at the same address, and `print m` showed the first row again and again. It looked entirely normal. Another reader found it. Now the function returns an `Option`, and the compiler makes everybody who asks for a size think about `None`.
+
 ## Finding a part
 
 `cart->prices[2]` is a path: follow a pointer, take a field, take an element. Each step gives a new place and a new type:

@@ -1,0 +1,11 @@
+--- a/src/process.rs
++++ b/src/process.rs
+@@ -367,7 +367,7 @@
+             // It must get its signals, and with what Linux said about them. Then nobody may hold it any more.
+             self.mode = Mode::Still;
+             loop {
+-                if waiting_signals(tid).iter().any(is_carrier) {
++                if false && waiting_signals(tid).iter().any(is_carrier) {
+                     // One of ours is still on its way. Without us, it would stop the program for good.
+                     self.set_running(tid);
+                     let _ = ptrace(libc::PTRACE_CONT, tid, 0, 0);

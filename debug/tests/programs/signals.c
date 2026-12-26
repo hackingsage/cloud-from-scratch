@@ -35,7 +35,7 @@ int main(int argc, char **argv) {
     const char *mode = argc > 1 ? argv[1] : "";
     signal(SIGUSR1, on_first);
     signal(SIGUSR2, on_second);
-    signal(SIGALRM, tick);
+    signal(SIGALRM, tick), signal(SIGBUS, tick);
     sigaction(SIGRTMIN, &(struct sigaction){.sa_sigaction = on_queued, .sa_flags = SA_SIGINFO}, NULL);
     if (!strcmp(mode, "timer")) setitimer(ITIMER_REAL, &(struct itimerval){{0, 300}, {0, 300}}, NULL);
     if (!strcmp(mode, "wait")) while (!first || !second) usleep(1000);

@@ -1,12 +1,12 @@
 --- a/src/process.rs
 +++ b/src/process.rs
-@@ -579,8 +579,7 @@
-                 let mut regs = self.regs(tid)?;
-                 let addr = regs.rip.wrapping_sub(1); // the processor has already gone past the `int3`
-                 if self.patches.contains_key(&addr) {
+@@ -750,8 +750,7 @@
+                 // The program may have an `int3` of its own at the same place. If it runs during a step, it's that one.
+                 let own = |byte: u8| byte == 0xCC && self.mode == Mode::Step(tid);
+                 if self.patches.get(&addr).is_some_and(|&(byte, _)| !own(byte)) {
 -                    regs.rip = addr;
 -                    self.set_regs(tid, &regs)?;
-+                    let _ = (&mut regs, addr);
++                    let _ = &mut regs;
                      return Ok(Some(Event::Breakpoint(addr)));
                  }
                  // An `int3` of its own. That's the program's business.

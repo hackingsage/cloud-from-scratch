@@ -9,7 +9,7 @@ We can stop a program at any time. But "any time" is useless. We want it to stop
 >
 > We could let the program take one instruction at a time and compare `rip` after each. How slow would that be? A processor does a few billion instructions per second.
 
-I measured it: **16 microseconds** for each step, if both programs run on the same processor, and 111 if Linux spreads them over two. A program that takes one second would take at least half a day. We need the processor's help.
+I measured it: **8 microseconds** for each step, if both programs run on the same processor, and 35 if Linux spreads them over two. With three billion instructions per second, a program that takes one second would take more than six hours. We need the processor's help.
 
 ## `int3`
 
@@ -85,7 +85,7 @@ There's one case that we can't solve. If somebody kills our *debugger* with `kil
 >
 > - **Hardware breakpoints.** The processor has four registers that can watch addresses. They change nothing in the program, but there are only four. We save them for something better, in [the hunt](hunt.md).
 > - **Running the original instruction somewhere else.** GDB can copy it to a free place, and run it there. Then the `cc` can stay, and the other threads needn't wait. But an instruction that says "jump 20 bytes from here" must be rewritten first.
-> - **A program that contains `int3` itself.** Some do that on purpose, for instance in `__builtin_debugtrap()`. We have no breakpoint there, so it's the program's own signal, and it gets it.
+> - **A program that contains `int3` itself.** Some do that on purpose, for instance in `__builtin_debugtrap()`. We have no breakpoint there, so it's the program's own signal, and it gets it. If you set a breakpoint exactly there, both must work: first ours, and then, when we step over it, the program's.
 
 ## Exercises
 

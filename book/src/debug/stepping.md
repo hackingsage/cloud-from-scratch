@@ -25,7 +25,7 @@ Take single steps, until the line changes:
 
 The last condition matters. If a call returns into the middle of a line, we don't want to stop there, but at the next beginning.
 
-It's slow, 16 to 111 microseconds for each instruction, but a line only has a handful. What about a line that calls `printf`? That's thousands of instructions, and we don't want to see any of them.
+It's slow, 8 to 35 microseconds for each instruction, but a line only has a handful. What about a line that calls `printf`? That's thousands of instructions, and we don't want to see any of them.
 
 ## Over a call
 
@@ -51,6 +51,8 @@ What makes the three calls different? Each has its own piece of the stack, and d
 ```rust
 {{#include ../../../debug/src/debugger.rs:step_line}}
 ```
+
+(`run_handlers` in the loop is about signals. [The hunt](hunt.md) tells its story.)
 
 `step` and `next` differ in a single place: do we want to go into the function? `step` does, but only if the function has lines. Nobody wants to end up in the machine code of `printf`.
 

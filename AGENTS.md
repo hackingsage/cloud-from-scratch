@@ -50,6 +50,10 @@ python3 book/check_links.py && mdbook build book
   gets a file of its own.
 - **Never show a value that isn't certain.** `Where::Gone` and `<optimized out>` are right answers. Nothing may turn them into a zero.
 - **A thread that stands at a breakpoint's address has not always hit it.** `Thread::reported` knows. Don't replace it by a look at `rip`.
+- **Linux throws away a signal that we hand over at any stop that isn't about a signal.** `Thread::at_signal` knows, and `restart` sends a
+  `SIGSTOP` of our own to get such a stop. None of those may be left when we detach, or the program stops for good.
+- **A size that nobody knows is `None`, never 0.** Otherwise all rows of `int m[n][n]` look like the first.
+- **After `exec`, no address of the old program means anything.** Compare `generation` before you take a breakpoint out.
 - **Nothing from a file or from the program may cause a panic:** no `unwrap`, no indexing, no unchecked arithmetic. `tests/strange.rs` looks for them.
 - **`functions_at` differs from GDB on purpose** in 3.6% of the addresses in mimalloc. Its comment says why.
 - **Fedora's mimalloc package doesn't replace `malloc`.** `bench/run.py` stops if an allocator isn't really in use. Keep that check.

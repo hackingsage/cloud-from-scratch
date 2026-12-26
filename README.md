@@ -99,8 +99,8 @@ gcc -g -o /tmp/shop tests/programs/shop.c
 | Checked against GDB | the same stops, callers after each of 150 instructions, and variables, with and without optimisation. Of 969 values in optimised code, it knows 863, and none was wrong |
 | A program we didn't write | in mimalloc's stress test, all 54,383 addresses are compared with GDB: 99.6% have the same line, and 96.4% the same functions |
 | Threads | 16 threads run over a breakpoint 1,600 times, and it stops 1,600 times |
-| Honest | what it can't know, it says: `<optimized out>`, never a guess |
-| Tests | 2,100 damaged files, and twelve mistakes that we plant to see whether the tests notice |
+| Honest | what it can't know, it says: `<optimized out>`. Where it guesses a caller, it says that too |
+| Tests | 2,100 damaged files, and seventeen mistakes that we plant to see whether the tests notice |
 
 It needs Rust 1.100, and GDB for the tests. [The story of its worst bug](https://hackingsage.github.io/cloud-from-scratch/debug/hunt.html), and
 [all measurements](book/data/debug-bench.txt). For real work, take GDB, LLDB or Delve.

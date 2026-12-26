@@ -1,0 +1,11 @@
+--- a/src/process.rs
++++ b/src/process.rs
+@@ -500,7 +500,7 @@
+         }
+         let mut status = 0;
+         match Errno::result(unsafe { libc::waitpid(-1, &mut status, libc::__WALL | libc::WNOHANG) }) {
+-            Ok(0) if is_dead(self.pid) => {
++            Ok(0) if is_dead(self.pid) && false => {
+                 self.threads.remove(&self.pid);
+             }
+             Ok(0) => std::thread::sleep(std::time::Duration::from_micros(20)),

@@ -37,7 +37,7 @@ rip   0x400380          4195200
 ...
 ```
 
-Those sixteen bytes *are* the first three and a half instructions. `rip` says which one comes next, and `rsp` where the stack ends. That's all that a processor knows about a program. No function, no line, no variable. Everything else in this part is about getting from these numbers back to what somebody wrote.
+Those sixteen bytes *are* the first five instructions, and most of the sixth. `rip` says which one comes next, and `rsp` where the stack ends. That's all that a processor knows about a program. No function, no line, no variable. Everything else in this part is about getting from these numbers back to what somebody wrote.
 
 > [!TIP]
 > **Try it**
@@ -95,7 +95,7 @@ This is the best moment to look at a crash. The program is about to die, but it 
 {{#include ../../../debug/src/process.rs:signal}}
 ```
 
-The upper half deals with `SIGTRAP`, the signal that we cause ourselves. That's the next chapter. Below it, all others are kept in `deliver`, and passed on when the program continues.
+The upper half deals with `SIGTRAP`, the signal that we cause ourselves. That's the next chapter. Below it, all others go into a queue, and are passed on when the program continues. That's harder than it sounds, as [the hunt](hunt.md) will show.
 
 > [!WARNING]
 > **Common mistake: swallowing signals**
@@ -111,6 +111,8 @@ Who may hold whom? You may only hold processes that are yours. Many systems are 
 ## Letting go
 
 Our tests join a program that sleeps for two seconds, look around, and leave. The program checks afterwards whether it has really slept for two seconds without a disturbance. If we had stopped it with a signal, its sleep would have ended early. `PTRACE_INTERRUPT` stops a thread *without* one, and Linux simply continues the sleep.
+
+It isn't perfect. A few system calls can't be continued. If a program waits in `epoll_wait` while we join it, the call returns early, with the error `EINTR`. I tried it. Servers wait there all the time, and a good one checks for that error and calls again. `man 7 signal` has the list of such calls.
 
 And if we crash ourselves? A program that we started ends with us, because we asked for that with `EXITKILL`. One that we joined lives on. That's a promise that's hard to keep, as you'll see in the next chapter.
 

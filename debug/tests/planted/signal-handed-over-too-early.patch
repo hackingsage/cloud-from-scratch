@@ -1,0 +1,11 @@
+--- a/src/process.rs
++++ b/src/process.rs
+@@ -761,7 +761,7 @@
+                 if code == libc::SIGTRAP
+                     && let Some(t) = self.threads.get_mut(&tid)
+                 {
+-                    t.at_signal = false; // looks like one, but Linux would throw away what we hand over here
++                    t.at_signal = true; // looks like one, but Linux would throw away what we hand over here
+                 }
+                 let slots = self.watch_hits(tid);
+                 if !slots.is_empty() {
