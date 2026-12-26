@@ -1,0 +1,16 @@
+[package]
+name = "debug"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.100"
+license = "MIT"
+description = "A small debugger for C programs on x86-64 Linux, made for learning"
+
+[dependencies]
+gimli = "0.34"
+iced-x86 = "1.22"
+nix = { version = "0.32", features = ["process", "ptrace", "signal"] }
+object = "0.41"
+
+[profile.dev]
+opt-level = 1 # reading debug information is slow without
