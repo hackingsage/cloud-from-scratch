@@ -1,6 +1,6 @@
 # Project 2, the debugger: design
 
-Status: waiting for Arul's approval.
+Status: approved by Arul on 2026-12-26, with approach A.
 
 Part of [A Cloud From Scratch](2026-12-26-cloud-from-scratch-design.md). Its rules for the repo, the book, dependencies and measurements apply here too.
 
@@ -34,7 +34,7 @@ controls another, what a compiler writes down about a program, and what the proc
 
 | | Trade-off | |
 |---|---|---|
-| A. Libraries read the file formats, we do everything else | `gimli` and `object` decode the bytes. Finding lines, variables and callers with them is ours, and so is all control of the process | **Recommended** |
+| A. Libraries read the file formats, we do everything else | `gimli` and `object` decode the bytes. Finding lines, variables and callers with them is ours, and so is all control of the process | **Picked by Arul** |
 | B. Read the debug information by hand too | Teaches the format (DWARF) down to the bit, but costs several chapters about decoding numbers | |
 | C. Libraries for lines and callers as well | Quick, but the two most interesting parts would be somebody else's | |
 
