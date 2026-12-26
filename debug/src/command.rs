@@ -13,6 +13,9 @@ use std::path::PathBuf;
 const HELP: &[(&str, &str)] = &[
     ("run", "start the program, or let it go on"),
     ("continue", "go on until something happens"),
+    ("step", "to the next line, also into functions"),
+    ("next", "to the next line of this function"),
+    ("finish", "until this function has returned"),
     ("stepi", "one instruction"),
     ("break PLACE", "stop there. A place is FUNCTION, FILE:LINE or *ADDRESS"),
     ("breakpoints", "list them"),
@@ -61,6 +64,9 @@ impl Session {
             "c" => Some("continue"),
             "b" => Some("break"),
             "r" => Some("run"),
+            "s" => Some("step"),
+            "n" => Some("next"),
+            "p" => Some("print"),
             "si" => Some("stepi"),
             "bt" => Some("backtrace"),
             _ => names.clone().find(|n| *n == word).or_else(|| names.clone().find(|n| n.starts_with(word))),
@@ -83,6 +89,18 @@ impl Session {
             }
             Some("stepi") => {
                 let stop = self.dbg.step_instruction()?;
+                self.tell(stop);
+            }
+            Some("step") => {
+                let stop = self.dbg.step_line(false)?;
+                self.tell(stop);
+            }
+            Some("next") => {
+                let stop = self.dbg.step_line(true)?;
+                self.tell(stop);
+            }
+            Some("finish") => {
+                let stop = self.dbg.finish()?;
                 self.tell(stop);
             }
             Some("break") => {

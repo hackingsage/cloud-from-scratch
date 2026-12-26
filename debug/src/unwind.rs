@@ -64,6 +64,14 @@ pub fn callers(p: &Process, images: &Images, tid: Tid) -> Result<(Vec<Frame>, Op
 }
 // ANCHOR_END: callers
 
+/// Only the newest frame, with the registers of its caller.
+pub fn newest(p: &Process, images: &Images, tid: Tid) -> Result<(Frame, Option<Registers>)> {
+    let registers = in_dwarf_order(&p.regs(tid)?);
+    let mut frame = Frame { pc: registers[RIP].unwrap_or(0), cfa: None, registers, vectors: None, signal: false, caller: false };
+    let caller = undo(p, images, &mut frame, true)?;
+    Ok((frame, caller))
+}
+
 /// Fills in the frame's address, and returns the registers of its caller. `None` means that nobody called it.
 fn undo(p: &Process, images: &Images, frame: &mut Frame, first: bool) -> Result<Option<Registers>> {
     let at = if frame.caller { frame.pc.wrapping_sub(1) } else { frame.pc };

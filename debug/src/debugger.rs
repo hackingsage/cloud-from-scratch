@@ -7,6 +7,7 @@ use crate::place::Place;
 use crate::process::{Event, Process, Tid};
 use crate::values::Values;
 use crate::unwind::{self, Frame};
+use iced_x86::{Decoder, DecoderOptions, FlowControl, Instruction, Mnemonic};
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
@@ -78,13 +79,23 @@ pub struct Debugger {
     pub selected: usize,
     pub points: Vec<Point>,
     next_number: usize,
+    target: Option<Target>,
 }
 
 const AT_ENTRY: u64 = 9;
 
+/// Where a thread should get to, for `next` and `finish`.
+#[derive(Clone, Copy)]
+struct Target {
+    tid: Tid,
+    addr: u64,
+    /// The stack must be higher than this. Otherwise it's a deeper call of the same function that passes by.
+    above: u64,
+}
+
 impl Debugger {
     pub fn new(program: PathBuf, args: Vec<OsString>, env: Vec<(OsString, OsString)>, quiet: bool) -> Debugger {
-        Debugger { program, args, env, quiet, process: None, images: Images::default(), current: 0, selected: 0, points: Vec::new(), next_number: 1 }
+        Debugger { program, args, env, quiet, process: None, images: Images::default(), current: 0, selected: 0, points: Vec::new(), next_number: 1, target: None }
     }
 
     pub fn join(pid: Tid) -> Result<Debugger> {
@@ -383,6 +394,142 @@ impl Debugger {
         }
     }
 
+    // ---- By lines ----
+
+    /// File, line, and whether a statement begins right there.
+    fn line_of(&self, addr: u64) -> Option<(PathBuf, u32, bool)> {
+        let (l, at) = self.images.find(addr)?;
+        let line = l.image.lines.line_at(at)?;
+        Some((l.image.lines.file(line.file).unwrap_or(Path::new("")).into(), line.line, line.start == at && line.is_stmt))
+    }
+
+    fn line_here(&self, tid: Tid) -> Result<Option<(PathBuf, u32, bool)>> {
+        Ok(self.line_of(self.process()?.regs(tid)?.rip))
+    }
+
+    fn instruction(&self, tid: Tid) -> Result<Instruction> {
+        let pc = self.process()?.regs(tid)?.rip;
+        let mut code = [0; 15];
+        for len in (1..=15).rev() {
+            if self.process()?.read(pc, &mut code[..len]).is_ok() {
+                return Ok(Decoder::with_ip(64, &code[..len], pc, DecoderOptions::NONE).decode());
+            }
+        }
+        fail!("can't read the instruction at {pc:#x}")
+    }
+
+    /// Runs until this thread arrives there. `None` means that it did, and nothing else happened.
+    fn run_to(&mut self, tid: Tid, addr: u64, above: u64) -> Result<Option<Stop>> {
+        self.process_mut()?.set_breakpoint(addr)?;
+        self.target = Some(Target { tid, addr, above });
+        let stop = self.go();
+        self.target = None;
+        if let Some(p) = &mut self.process {
+            p.remove_breakpoint(addr)?;
+        }
+        Ok(Some(stop?).filter(|s| *s != Stop::Done))
+    }
+
+    /// To the caller of the newest frame.
+    fn run_out(&mut self, tid: Tid) -> Result<Stop> {
+        let (frame, caller) = unwind::newest(self.process()?, &self.images, tid)?;
+        let (Some(cfa), Some(Some(back))) = (frame.cfa, caller.map(|c| c[unwind::RIP])) else { fail!("nobody called this function") };
+        Ok(self.run_to(tid, back, cfa.wrapping_sub(8))?.unwrap_or(Stop::Done))
+    }
+
+    /// Until the function that the user looks at has returned.
+    // ANCHOR: finish
+    pub fn finish(&mut self) -> Result<Stop> {
+        let tid = self.current;
+        let view = self.view()?;
+        let (frames, _) = unwind::callers(self.process()?, &self.images, tid)?;
+        let Some(i) = frames.iter().position(|f| f.cfa == view.frame.cfa) else { fail!("I don't know who called this function") };
+        let (Some(cfa), Some(caller)) = (view.frame.cfa, frames.get(i + 1)) else { fail!("nobody called this function") };
+        // When it returns, its return address has been taken from the stack.
+        Ok(self.run_to(tid, caller.pc, cfa.wrapping_sub(8))?.unwrap_or(Stop::Done))
+    }
+    // ANCHOR_END: finish
+
+    /// To the next line. `over` a call, or into it.
+    // ANCHOR: step_line
+    pub fn step_line(&mut self, over: bool) -> Result<Stop> {
+        let tid = self.current;
+        let Some(mut line) = self.line_here(tid)? else { return self.run_out(tid) };
+        let mut frame = unwind::newest(self.process()?, &self.images, tid)?.0.cfa;
+        loop {
+            // shortcut: the other threads stand still meanwhile, so a loop that waits for one of them within a single
+            // line never ends. Ctrl+C stops it
+            let before = self.instruction(tid)?;
+            match self.step_instruction()? {
+                Stop::Done => {}
+                stop => return Ok(stop),
+            }
+            let regs = self.process()?.regs(tid)?;
+            match before.flow_control() {
+                FlowControl::Call | FlowControl::IndirectCall if regs.rip != before.next_ip() => {
+                    // We're at the first instruction of another function, and the stack ends with the way back.
+                    let sp = regs.rsp;
+                    if !over && let Some(entry) = self.worth_entering(tid)? {
+                        let here = self.process()?.regs(tid)?.rip;
+                        return Ok(if here == entry { self.arrived(tid) } else { self.run_to(tid, entry, 0)?.unwrap_or(Stop::Done) });
+                    }
+                    if let Some(stop) = self.run_to(tid, before.next_ip(), sp)? {
+                        return Ok(stop);
+                    }
+                }
+                FlowControl::Return => {
+                    let now = unwind::newest(self.process()?, &self.images, tid)?.0.cfa;
+                    if now > frame {
+                        // Back in the caller. We were called from the line of the call, which is one byte earlier: the
+                        // address behind it may belong to the next line already.
+                        frame = now;
+                        match self.line_of(regs.rip.wrapping_sub(1)) {
+                            Some(l) => line = l,
+                            None => return Ok(self.arrived(tid)),
+                        }
+                    }
+                }
+                _ => {}
+            }
+            match self.line_here(tid)? {
+                None => return self.run_out(tid), // it jumped into a function without lines
+                Some(now) if (&now.0, now.1) != (&line.0, line.1) => {
+                    if now.2 {
+                        return Ok(self.arrived(tid));
+                    }
+                    line = now; // in the middle of another line, so that one must end first
+                }
+                Some(_) => {}
+            }
+        }
+    }
+    // ANCHOR_END: step_line
+
+    /// The thread has just been called into a function. If that has lines, where does its real work begin?
+    fn worth_entering(&mut self, tid: Tid) -> Result<Option<u64>> {
+        // Calls into a library go through a small jump table.
+        for _ in 0..4 {
+            let pc = self.process()?.regs(tid)?.rip;
+            let Some((l, at)) = self.images.find(pc) else { return Ok(None) };
+            if l.image.path.file_name().is_some_and(|n| n.to_string_lossy().starts_with("ld-")) {
+                return Ok(None); // shortcut: the loader looks up a library's function at its first call, and we don't follow
+            }
+            if let Some(f) = l.image.lines.functions_at(at).last() {
+                let entry = l.image.lines.entry(f);
+                return Ok(l.image.lines.line_at(entry).map(|_| entry.wrapping_add(l.bias)));
+            }
+            let instruction = self.instruction(tid)?;
+            let jump = matches!(instruction.flow_control(), FlowControl::IndirectBranch | FlowControl::UnconditionalBranch);
+            if !jump && instruction.mnemonic() != Mnemonic::Endbr64 {
+                return Ok(None);
+            }
+            if self.step_instruction()? != Stop::Done {
+                return Ok(None);
+            }
+        }
+        Ok(None)
+    }
+
     /// We came to an address without running into its `int3`. If there's a breakpoint, that counts as a hit.
     fn arrived(&mut self, tid: Tid) -> Stop {
         let Some(p) = &mut self.process else { return Stop::Done };
@@ -403,6 +550,18 @@ impl Debugger {
             Event::Step | Event::ThreadExited | Event::Watch(_) => return Ok(None),
             Event::Breakpoint(addr) => {
                 let numbers: Vec<usize> = self.points.iter().filter(|p| p.addrs.contains(&addr)).map(|p| p.number).collect();
+                let hit = |t: Target| t.tid == tid && t.addr == addr && self.process().and_then(|p| p.regs(tid)).is_ok_and(|r| r.rsp > t.above);
+                if numbers.is_empty() && self.target.is_some_and(hit) {
+                    self.current = tid;
+                    return Ok(Some(Stop::Done));
+                }
+                if numbers.is_empty() && self.target.is_some_and(|t| t.addr == addr) {
+                    // Somebody else, or a deeper call. It goes on, but must get past the `int3` first.
+                    if let Some(t) = self.process_mut()?.threads.get_mut(&tid) {
+                        t.reported = Some(addr);
+                    }
+                    return Ok(None);
+                }
                 if numbers.is_empty() {
                     return Ok(None); // deleted since then. The thread is in front of the original instruction again
                 }
