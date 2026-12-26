@@ -25,7 +25,7 @@ cd alloc && make real                         # needs git, sqlite3, Python with 
 cd alloc && make plant                        # after every change of alloc/*.c or its tests; some minutes
 cd debug && cargo test                        # a minute; needs GCC, GDB, and make for ../alloc
 cd debug && cargo fmt --check && cargo clippy
-bash debug/tests/plant.sh ~/cloud-build/debug-plant                           # after changes in debug/; 7 minutes
+bash debug/tests/plant.sh ~/cloud-build/debug-plant                           # after changes in debug/; 11 minutes
 bash debug/tests/real.sh debug/target/debug/debug ~/cloud-build/mimalloc      # needs mimalloc 3.7.3 (book, Part I)
 bash debug/tests/every_address.sh debug/target/debug/examples/where PROGRAM   # after changes in lines.rs
 gcc -std=gnu11 -Wall -o /tmp/c book/code/just_enough.c && /tmp/c
