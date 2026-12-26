@@ -1,0 +1,21 @@
+# Reading List
+
+Short, on purpose. Each of these is worth your evening.
+
+## Memory allocators
+
+- Daan Leijen, Benjamin Zorn, Leonardo de Moura: *Mimalloc: Free List Sharding in Action* (2019). The paper behind the design that we followed. After this part, you can read it from start to end.
+- Emery Berger and others: *Hoard: A Scalable Memory Allocator for Multithreaded Applications* (2000). Explains *blowup*, and why blocks must go home.
+- Jeff Bonwick: *The Slab Allocator* (1994). How a kernel does it. Pages with blocks of one size come from here.
+- The [malloc page of the glibc wiki](https://sourceware.org/glibc/wiki/MallocInternals): how the allocator works that you use every day.
+
+## Dividing without dividing
+
+- Daniel Lemire, Owen Kaser, Nathan Kurz: *Faster Remainder by Direct Computation* (2019).
+
+## Foundations
+
+- Randal Bryant, David O'Hallaron: *Computer Systems: A Programmer's Perspective*. Virtual memory and linking are the chapters for this part.
+- Remzi and Andrea Arpaci-Dusseau: *Operating Systems: Three Easy Pieces*, [free to read](https://pages.cs.wisc.edu/~remzi/OSTEP/). Its chapter on free space covers the first half of this part.
+- Mara Bos: *Rust Atomics and Locks*, [free to read](https://marabos.nl/atomics/). The best explanation of acquire and release that I know, also if you write C.
+- `man mmap`, `man fork`, `man ld.so`. Really.

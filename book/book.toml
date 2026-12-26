@@ -1,0 +1,22 @@
+[book]
+title = "A Cloud From Scratch"
+description = "Build what runs under every server, from a memory allocator to a virtual machine, and understand every line."
+authors = ["Arul Tripathi"]
+language = "en"
+src = "src"
+
+[output.html]
+default-theme = "light"
+preferred-dark-theme = "ayu"
+smart-punctuation = true
+additional-js = ["mermaid.min.js", "mermaid-init.js"]
+
+[output.html.fold]
+enable = true
+level = 1
+
+[output.html.playground]
+runnable = false
+
+[preprocessor.mermaid]
+command = "mdbook-mermaid"

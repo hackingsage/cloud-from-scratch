@@ -17,6 +17,29 @@ Designs and plans are in `docs/superpowers/`.
 - The book includes code from the source files, between `ANCHOR: name` and `ANCHOR_END: name` comments. Keep them, and if you change code inside
   one, correct the chapter that includes it.
 
+## Checks
+
+```
+cd alloc && make && make test && make tsan    # a minute; needs GCC and libtsan
+cd alloc && make real                         # needs git, sqlite3, Python with its test package, Podman and the network
+cd alloc && make plant                        # after every change of alloc/*.c or its tests; some minutes
+gcc -std=gnu11 -Wall -o /tmp/c book/code/just_enough.c && /tmp/c
+python3 book/check_links.py && mdbook build book
+```
+
+## Easy to get wrong
+
+- **In `heap_collect`, `pending_next` is read before `remote` is emptied.** The other order loses pages, or loops forever.
+- **`free_remote` pushes the block first, and the page second**, and only if the list was empty. The block counts as used until its owner
+  collects it, and that keeps the page and the segment alive.
+- **Nothing in `alloc/*.c` may call something that allocates.** No `printf`. In `heap_get`, `my_heap` is set before `pthread_setspecific`.
+- **`free` never changes `errno`.**
+- **Every exported function must exist in both allocators.** A block from glibc's `memalign` must never reach our `free`.
+- **No symbol newer than `GLIBC_2.34`.** `make real` checks it.
+- **`tests/planted/*.patch` are changes of `alloc.c` and `internal.h`.** If one doesn't apply any more, make it again. A mistake that isn't
+  caught needs a better test, not another patch.
+- **Fedora's mimalloc package doesn't replace `malloc`.** `bench/run.py` stops if an allocator isn't really in use. Keep that check.
+
 ## Claims need measurements
 
 Never write a number in code, README or book that you didn't measure. Say which machine. Look at the list of running processes first, run

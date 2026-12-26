@@ -69,7 +69,6 @@ void *API(malloc)(size_t size) {
         return NULL;
     }
     size_t need = (size + sizeof(struct header) + 15) & ~15UL;
-    if (need < 32) need = 32; // so that malloc(0) twice gives two addresses
     pthread_mutex_lock(&lock);
     struct header *h = take(need);
     if (!h) {

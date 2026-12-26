@@ -1,0 +1,76 @@
+# A Cloud From Scratch
+
+*by [Arul Tripathi](https://github.com/hackingsage)*
+
+What runs under every server, built for real: from a memory allocator up to a virtual machine, with a book that explains the code.
+It's the systems companion of [Inference From Scratch](https://github.com/hackingsage/inference-engine) and
+[Ultimate Backend Engineer](https://github.com/hackingsage/ultimate-backend-engineer), and goes below both.
+
+| | Project | Folder | Language | What it teaches | Status |
+|---|---|---|---|---|---|
+| 1 | Memory allocator | [`alloc/`](alloc/) | C | virtual memory, threads, atomics | **built** |
+| 2 | Debugger | `debug/` | Rust | processes, signals, machine code | planned |
+| 3 | Async runtime | `runtime/` | Rust | `epoll`, wakeups, scheduling | planned |
+| 4 | TCP/IP stack | `net/` | Rust | packets, retransmission, congestion | planned |
+| 5 | Storage engine | `store/` | Rust | B+trees, crash safety, transactions | planned |
+| 6 | Container runtime | `box/` | Go | namespaces, cgroups, images | planned |
+| 7 | eBPF tracer | `trace/` | C + Go | watching the live kernel | planned |
+| 8 | Tiny virtual machine | `vm/` | Rust | KVM, virtual devices | planned |
+
+## The book
+
+It starts at [`book/src/README.md`](book/src/README.md), and assumes basic Rust and Go, but no C. To read it in a browser:
+
+```bash
+cargo install mdbook@0.5.4 mdbook-mermaid@0.17.1
+mdbook serve book --open
+```
+
+## Quick start
+
+You need Linux on an x86-64 processor, with GCC, Make and Python. On Fedora:
+
+```bash
+sudo dnf install gcc make git python3
+```
+
+In the folder of this repository:
+
+```bash
+cd alloc
+make
+make test
+ALLOC_STATS=1 LD_PRELOAD=~/cloud-build/alloc/liballoc.so python3 -c 'print("hello")'
+```
+
+The last command runs Python with our allocator, and prints what it used. The book's chapter
+[Setting Up Your Machine](book/src/start/setup.md) explains the rest.
+
+## Project 1: the memory allocator
+
+`liballoc.so` replaces `malloc` in programs that don't know about it.
+
+| | |
+|---|---|
+| Real programs | runs 823 of Python's own tests, clones and packs a Git repository, and sorts half a million rows in SQLite; loads in Debian 12 too |
+| Threads | each has its own heap, without a lock; blocks that another thread frees go home over an atomic list |
+| Mistakes | a wrong or repeated `free` stops the program with a clear message, in the cases that the book names |
+| Tests | random programs with patterns in every block, ThreadSanitizer, and seven mistakes that we plant to see whether the tests notice |
+
+Millions of pairs of `malloc` and `free` per second (medians of five rounds, in a Fedora VM with 8 virtual processors on a Core Ultra 9 185H):
+
+| | glibc 2.43 | jemalloc 5.3.0 | mimalloc 3.7.3 | ours |
+|---|---|---|---|---|
+| Small blocks, 1 thread | 107 | 142 | **194** | 125 |
+| Small blocks, 16 threads | 529 | **704** | 691 | 608 |
+| Mixed sizes, 16 threads | 56 | 100 | 151 | **200** |
+| Freed by another thread, 4 threads | 43 | **112** | 79 | 60 |
+
+SQLite is as fast with ours as with the others, within the noise. [How it was measured, and what to be careful about](book/src/alloc/proof.md);
+[all numbers](book/data/alloc-bench.txt).
+
+It's made for learning. For real work, take mimalloc or jemalloc.
+
+## License
+
+[MIT](LICENSE)

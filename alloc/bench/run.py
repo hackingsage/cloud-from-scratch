@@ -70,10 +70,12 @@ with result.open("w") as out:
                     value, kib = took, 0.0
                 else:
                     _, text = run(name, str(build / "bench"), mode, str(threads), seconds)
+                    # ANCHOR: source
                     value, kib, source = text.split()
                     value, kib = float(value), float(kib)
                     if Path(source).resolve() != Path(ALLOCATORS[name] or source).resolve():
                         sys.exit(f"{name}: malloc came from {source}")  # it happened: see above
+                    # ANCHOR_END: source
                 numbers.setdefault((mode, threads, name), []).append((value, kib))
                 say(number, mode, threads, name, f"{value:.3f}" if mode == "sqlite" else f"{value:.0f}", f"{kib:.0f}")
 

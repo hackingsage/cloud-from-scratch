@@ -11,7 +11,7 @@ SHELL = /bin/bash
 
 REAL = alloc.c segment.c stats.c
 
-all: $(OUT)/libsimple.so $(OUT)/liballoc.so $(OUT)/bench
+all: $(OUT)/libsimple.so $(OUT)/liballoc.so $(OUT)/bench $(OUT)/holes
 test: test-simple test-real
 
 $(OUT)/libsimple.so: simple.c api.h | $(OUT)
@@ -20,7 +20,7 @@ $(OUT)/libsimple.so: simple.c api.h | $(OUT)
 $(OUT)/liballoc.so: $(REAL) api.h internal.h | $(OUT)
 	$(CC) $(CFLAGS) -shared -o $@ $(REAL)
 
-$(OUT)/bench: bench/bench.c | $(OUT)
+$(OUT)/bench $(OUT)/holes: $(OUT)/%: bench/%.c | $(OUT)
 	$(CC) $(CFLAGS) -o $@ $<
 
 $(OUT)/%-real: tests/%.c $(REAL) tests/test.h api.h internal.h | $(OUT)

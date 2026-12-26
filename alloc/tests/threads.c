@@ -36,6 +36,7 @@ static void open_parcel(struct parcel *p) {
     a_free(p);
 }
 
+// ANCHOR: pass_around
 static void *pass_around(void *number) {
     uint64_t state = (uintptr_t)number;
     for (long i = 0; i < 20000000 / THREADS / scale; i++) {
@@ -55,6 +56,7 @@ static void test_pass_around(void) {
     run_threads(pass_around);
     for (int i = 0; i < 4096; i++) open_parcel(atomic_exchange(&shelf[i], NULL)); // their threads are gone
 }
+// ANCHOR_END: pass_around
 
 // ---- One allocates, another frees ----
 
