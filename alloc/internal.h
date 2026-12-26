@@ -28,7 +28,9 @@ struct page {
     uint32_t carved;      // blocks from here on were never handed out
     _Atomic uint32_t used; // written by the owner only; atomic because the statistics read it
     struct heap *heap;
-    struct page *next, *prev; // pages of the same class that may have room
+    _Atomic(struct block *) remote; // blocks that other threads freed
+    struct page *pending_next;      // the next page in heap->pending
+    struct page *next, *prev;       // pages of the same class that may have room
     uint8_t cls;
     bool full;            // not in that list
 };
@@ -47,10 +49,17 @@ struct segment {
 };
 // ANCHOR_END: segment
 
+// ANCHOR: heap
+// Belongs to one thread at a time, and only that thread touches it, except for `pending`. Heaps are never freed: when a
+// thread ends, its heap waits for the next one. So page->heap can always be trusted.
 struct heap {
     struct page *pages[CLASSES];
-    struct segment *open[2]; // SMALL and MEDIUM segments that have unused pages
+    struct segment *open[2];        // SMALL and MEDIUM segments that have unused pages
+    _Atomic(struct page *) pending; // pages with blocks that other threads freed
+    struct heap *next_idle;
+    struct heap *next_all;
 };
+// ANCHOR_END: heap
 
 // ANCHOR: classes
 // 16, 32, ... 128, and then eight steps for each doubling: 144, 160, ... 256, 288, ... 65536.

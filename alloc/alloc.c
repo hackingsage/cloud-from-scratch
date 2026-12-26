@@ -1,23 +1,33 @@
 // A memory allocator that can replace malloc in programs that don't know about it.
 //
-// A heap owns segments (4 MiB from Linux), a segment is cut into pages, and a page holds blocks of one size.
-// Blocks above 64 KiB get a segment of their own.
+// Each thread has a heap, a heap owns segments (4 MiB from Linux), a segment is cut into pages, and a page holds blocks
+// of one size. Blocks above 64 KiB get a segment of their own.
 #include <errno.h>
+#include <pthread.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/mman.h>
 #include <unistd.h>
 #include "api.h"
 #include "internal.h"
 
 #define LIKELY(x) __builtin_expect(!!(x), 1)
 
-static struct heap the_heap;
+// ANCHOR: my_heap
+// A new thread starts with a heap that has nothing in it. So malloc needn't ask whether the thread has one already:
+// it finds no block, takes the slow path, and that one asks.
+static struct heap no_heap;
+static __thread struct heap *my_heap = &no_heap;
+// ANCHOR_END: my_heap
 
 // No printf here: it could call malloc.
 _Noreturn void die(const char *message) {
     if (write(2, message, strlen(message)) < 0) {} // there's nothing left to do about it
     abort();
 }
+
+static struct heap *idle_take(void);
+static void idle_give(struct heap *h);
 
 // ---- Pages ----------------------------------------------------------------------------------------------------------
 
@@ -54,6 +64,9 @@ static struct page *page_new(struct heap *h, unsigned cls) {
     enum kind kind = size <= SMALL_MAX ? SMALL : MEDIUM;
     struct segment *s = h->open[kind];
     if (!s) {
+        // Threads that ended may have blocks that were freed later. One idle heap for each new segment is enough.
+        struct heap *idle = idle_take();
+        if (idle) idle_give(idle);
         s = segment_new(kind, 0, 0);
         if (!s) return NULL;
         s->heap = h;
@@ -99,9 +112,68 @@ static inline void count_used(struct page *page, int change) {
     atomic_store_explicit(&page->used, used + change, memory_order_relaxed);
 }
 
+static struct heap *heap_get(void);
+
+// ANCHOR: free_local
+static inline void free_local(struct heap *h, struct page *page, struct block *b) {
+    if (page->free == b) die("alloc: block freed twice\n");
+    b->next = page->free;
+    page->free = b;
+    count_used(page, -1);
+    if (page->full) page_link(h, page);
+    // The last page of a class stays, for the same reason as the last segment.
+    if (atomic_load_explicit(&page->used, memory_order_relaxed) == 0 && (page->next || page->prev)) page_release(h, page);
+}
+// ANCHOR_END: free_local
+
+// ANCHOR: free_remote
+// Another thread's block. We can't touch the page's own list, so we leave the block where the owner will find it.
+static void free_remote(struct page *page, struct block *b) {
+    struct block *first = atomic_load_explicit(&page->remote, memory_order_relaxed);
+    do {
+        if (first == b) die("alloc: block freed twice\n");
+        b->next = first;
+    } while (!atomic_compare_exchange_weak_explicit(&page->remote, &first, b, memory_order_acq_rel, memory_order_relaxed));
+    if (first) return; // whoever left the first block tells the owner
+
+    // The page can't disappear before we're done: its owner still counts our block as used.
+    struct heap *h = page->heap;
+    struct page *top = atomic_load_explicit(&h->pending, memory_order_relaxed);
+    do {
+        page->pending_next = top;
+    } while (!atomic_compare_exchange_weak_explicit(&h->pending, &top, page, memory_order_release, memory_order_relaxed));
+}
+// ANCHOR_END: free_remote
+
+// ANCHOR: heap_collect
+// Takes back what other threads freed.
+static void heap_collect(struct heap *h) {
+    if (!atomic_load_explicit(&h->pending, memory_order_relaxed)) return;
+    struct page *page = atomic_exchange_explicit(&h->pending, NULL, memory_order_acquire);
+    while (page) {
+        // First this, then the blocks. Once `remote` is empty, another thread may put this page into `pending` again,
+        // and that overwrites pending_next.
+        struct page *next = page->pending_next;
+        struct block *b = atomic_exchange_explicit(&page->remote, NULL, memory_order_acq_rel);
+        while (b) {
+            struct block *after = b->next;
+            free_local(h, page, b); // the last one may release the page, or even its segment
+            b = after;
+        }
+        page = next;
+    }
+}
+// ANCHOR_END: heap_collect
+
 // ANCHOR: alloc_slow
 static void *alloc_slow(struct heap *h, unsigned cls) {
+    if (h == &no_heap && !(h = heap_get())) {
+        errno = ENOMEM;
+        return NULL;
+    }
     struct page *page;
+    bool collected = false;
+again:
     while ((page = h->pages[cls])) {
         if (page->free) {
             struct block *b = page->free;
@@ -112,6 +184,11 @@ static void *alloc_slow(struct heap *h, unsigned cls) {
         if (page->carved < page->capacity) break;
         page_unlink(h, page); // free_local puts it back
         page->full = true;
+    }
+    if (!page && !collected) {
+        heap_collect(h);
+        collected = true;
+        goto again;
     }
     if (!page && !(page = page_new(h, cls))) {
         errno = ENOMEM;
@@ -124,7 +201,7 @@ static void *alloc_slow(struct heap *h, unsigned cls) {
 
 // ANCHOR: alloc_small
 static inline void *alloc_small(size_t size) {
-    struct heap *h = &the_heap;
+    struct heap *h = my_heap;
     unsigned cls = size_class(size);
     struct page *page = h->pages[cls];
     if (LIKELY(page && page->free)) {
@@ -146,18 +223,6 @@ static void *alloc_huge(size_t size, size_t align) {
     return s->huge;
 }
 
-// ANCHOR: free_local
-static inline void free_local(struct heap *h, struct page *page, struct block *b) {
-    if (page->free == b) die("alloc: block freed twice\n");
-    b->next = page->free;
-    page->free = b;
-    count_used(page, -1);
-    if (page->full) page_link(h, page);
-    // The last page of a class stays, for the same reason as the last segment.
-    if (page->used == 0 && (page->next || page->prev)) page_release(h, page);
-}
-// ANCHOR_END: free_local
-
 // ANCHOR: find_page
 // The page of a block. Stops the program if `p` isn't the start of one.
 static inline struct page *find_page(struct segment *s, const void *p) {
@@ -169,6 +234,87 @@ static inline struct page *find_page(struct segment *s, const void *p) {
     die(page->magic ? "alloc: free of the middle of a block\n" : "alloc: free of an address that isn't ours\n");
 }
 // ANCHOR_END: find_page
+
+// ---- Heaps ----------------------------------------------------------------------------------------------------------
+
+// Guards the lists below. Recursive, because another library's fork handler may allocate while we hold it for a fork.
+static pthread_mutex_t heaps_lock = PTHREAD_RECURSIVE_MUTEX_INITIALIZER_NP;
+static struct heap *idle_first, *idle_last; // heaps of threads that ended
+static struct heap *all_heaps;
+static pthread_key_t at_thread_exit;
+static bool started;
+
+// ANCHOR: idle
+static struct heap *idle_take(void) {
+    pthread_mutex_lock(&heaps_lock);
+    struct heap *h = idle_first;
+    if (h && !(idle_first = h->next_idle)) idle_last = NULL;
+    pthread_mutex_unlock(&heaps_lock);
+    return h;
+}
+
+static void idle_give(struct heap *h) {
+    // Return everything that's empty first, also the last pages and segments that a busy heap keeps.
+    heap_collect(h);
+    for (unsigned c = 0; c < CLASSES; c++) {
+        struct page *page = h->pages[c];
+        if (page && !page->next && atomic_load_explicit(&page->used, memory_order_relaxed) == 0) page_release(h, page);
+    }
+    for (int kind = SMALL; kind <= MEDIUM; kind++) {
+        struct segment *s = h->open[kind];
+        if (s && !s->next && s->unused == s->all) {
+            segment_unlink(h, s);
+            segment_free(s);
+        }
+    }
+    pthread_mutex_lock(&heaps_lock);
+    h->next_idle = NULL;
+    if (idle_last) idle_last->next_idle = h;
+    else idle_first = h;
+    idle_last = h;
+    pthread_mutex_unlock(&heaps_lock);
+}
+// ANCHOR_END: idle
+
+// ANCHOR: heap_get
+static struct heap *heap_get(void) {
+    struct heap *h = idle_take();
+    if (!h) {
+        h = mmap(NULL, sizeof *h, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
+        if (h == MAP_FAILED) return NULL;
+        pthread_mutex_lock(&heaps_lock);
+        h->next_all = all_heaps;
+        all_heaps = h;
+        pthread_mutex_unlock(&heaps_lock);
+    }
+    my_heap = h; // before the next line, which may call malloc
+    if (started) pthread_setspecific(at_thread_exit, h);
+    return h;
+}
+
+// Runs when a thread ends. If another library's cleanup allocates after this, the thread gets a heap again, and
+// this runs again.
+static void heap_retire(void *h) {
+    my_heap = &no_heap;
+    idle_give(h);
+}
+// ANCHOR_END: heap_get
+
+// ANCHOR: fork
+// fork copies only the thread that calls it. If another one holds the lock at that moment, nobody in the child can ever
+// open it. So we take it first.
+// shortcut: the child loses what's in the heaps of the threads that it doesn't have; most children call exec soon anyway
+static void before_fork(void) { pthread_mutex_lock(&heaps_lock); }
+static void after_fork_parent(void) { pthread_mutex_unlock(&heaps_lock); }
+static void after_fork_child(void) { heaps_lock = (pthread_mutex_t)PTHREAD_RECURSIVE_MUTEX_INITIALIZER_NP; }
+// ANCHOR_END: fork
+
+__attribute__((constructor)) static void start(void) {
+    if (pthread_key_create(&at_thread_exit, heap_retire)) die("alloc: no room for a thread key\n");
+    started = true;
+    if (my_heap != &no_heap) pthread_setspecific(at_thread_exit, my_heap); // somebody allocated before us
+    pthread_atfork(before_fork, after_fork_parent, after_fork_child);
+}
 
 // ---- What programs call ---------------------------------------------------------------------------------------------
 
@@ -188,7 +334,8 @@ void API(free)(void *p) {
         return;
     }
     struct page *page = find_page(s, p);
-    free_local(page->heap, page, p);
+    if (LIKELY(page->heap == my_heap)) free_local(page->heap, page, p);
+    else free_remote(page, p);
 }
 
 size_t API(malloc_usable_size)(void *p) {

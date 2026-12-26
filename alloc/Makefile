@@ -1,7 +1,8 @@
 # make          both allocators, as libraries for LD_PRELOAD
+# make tsan     the thread tests again, watched by ThreadSanitizer
 # make test     the tests, one property at a time, then random programs
 OUT ?= $(HOME)/cloud-build/alloc
-CFLAGS = -std=gnu11 -O2 -g -Wall -Wextra -Werror -fPIC -fno-builtin -fvisibility=hidden -ftls-model=initial-exec -pthread
+CFLAGS = -std=gnu11 -D_GNU_SOURCE -O2 -g -Wall -Wextra -Werror -fPIC -fno-builtin -fvisibility=hidden -ftls-model=initial-exec -pthread
 SEEDS ?= 20
 CALLS ?= 1000000
 SHELL = /bin/bash
@@ -20,6 +21,9 @@ $(OUT)/liballoc.so: $(REAL) api.h internal.h | $(OUT)
 $(OUT)/%-real: tests/%.c $(REAL) tests/test.h api.h internal.h | $(OUT)
 	$(CC) $(CFLAGS) -DALLOC_PREFIXED -DREAL -o $@ $< $(REAL)
 
+$(OUT)/%-tsan: tests/%.c $(REAL) tests/test.h api.h internal.h | $(OUT)
+	$(CC) $(CFLAGS) -fsanitize=thread -DALLOC_PREFIXED -DREAL -o $@ $< $(REAL)
+
 $(OUT)/%-simple: tests/%.c simple.c tests/test.h api.h | $(OUT)
 	$(CC) $(CFLAGS) -DALLOC_PREFIXED -o $@ $< simple.c
 
@@ -27,9 +31,13 @@ test-simple: $(OUT)/unit-simple $(OUT)/random-simple
 	$(OUT)/unit-simple
 	seq $(SEEDS) | xargs -P 4 -I{} $(OUT)/random-simple {} $(CALLS)
 
-test-real: $(OUT)/unit-real $(OUT)/random-real
+test-real: $(OUT)/unit-real $(OUT)/random-real $(OUT)/threads-real
 	$(OUT)/unit-real
 	seq $(SEEDS) | xargs -P 4 -I{} $(OUT)/random-real {} $(CALLS)
+	$(OUT)/threads-real
+
+tsan: $(OUT)/threads-tsan
+	SCALE=10 $(OUT)/threads-tsan
 
 $(OUT):
 	mkdir -p $@
@@ -37,5 +45,5 @@ $(OUT):
 clean:
 	rm -rf $(OUT)
 
-.PHONY: all test test-simple test-real clean
+.PHONY: all test test-simple test-real tsan clean
 .DELETE_ON_ERROR:
