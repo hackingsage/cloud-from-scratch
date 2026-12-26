@@ -1,6 +1,6 @@
 # A Cloud From Scratch: design
 
-Status: approved by Arul on 2026-12-26. Setup and project 1 are next.
+Status: approved by Arul on 2026-12-26. Project 1, the allocator, is built. Project 2, the debugger, is next and needs its own short design.
 
 ## What and why
 

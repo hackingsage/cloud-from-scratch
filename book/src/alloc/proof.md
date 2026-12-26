@@ -48,7 +48,7 @@ Either the code is right, or the tests look in the wrong place. To find out, **b
 
 I ran it several times, and the last one **slipped through once in four runs**. A test that finds a mistake "usually" is a trap. One day it's green, and you believe it. After making the test nastier, it caught the mistake in eight of eight.
 
-Notice also what *isn't* in the table: none of these were caught by "it crashed". Most showed up as memory that grows. If the tests hadn't looked at that, they'd have been green.
+Notice also what *isn't* in the table: none of these were caught by "it crashed". Several showed up only as memory that grows. If the tests hadn't looked at that, they'd have been green.
 
 ## How fast is it?
 

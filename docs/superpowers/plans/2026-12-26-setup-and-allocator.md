@@ -1,6 +1,6 @@
 # Setup and Allocator (project 1) Implementation Plan
 
-> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
+> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [x]`) syntax for tracking.
 
 **Goal:** A memory allocator in C that replaces `malloc` in real programs, and the book part that teaches it.
 
@@ -78,18 +78,18 @@ there in Fedora, and exits with its exit code.
 - `make` builds `liballoc.so`, `libsimple.so` and the test programs into `OUT`, default `$HOME/cloud-build/alloc`. Flags: `-std=gnu11 -O2 -g -Wall -Wextra -Werror -fPIC -fno-builtin -ftls-model=initial-exec`.
 - `unit [simple|alloc]` and `random [simple|alloc] SEED CALLS`.
 
-- [ ] **Step 1: Write failing tests** in `unit.c`, for both allocators:
+- [x] **Step 1: Write failing tests** in `unit.c`, for both allocators:
   - `test_alignment`: for every size from 0 to 4,096, the address is a multiple of 16.
   - `test_zero_size`: `malloc(0)` twice gives two different addresses that can be freed. `free(NULL)` does nothing.
   - `test_calloc`: a block that was filled with `0xAA` and freed comes back from `calloc` as zeros. `calloc(SIZE_MAX / 2, 3)` gives `NULL` and `ENOMEM`.
   - `test_too_big`: `malloc(PTRDIFF_MAX + 1UL)` gives `NULL` and `ENOMEM`.
   - `test_realloc`: contents survive growing 1 byte to 1 MiB and back in doublings and halvings. `realloc(NULL, n)` allocates. `realloc(p, 0)` frees and returns `NULL`, as glibc does.
-- [ ] **Step 2: Write `random.c`:** 10,000 slots; each call picks one and allocates, reallocates or frees it. Sizes are mostly under 512 bytes, sometimes up to 256 KiB, rarely up to 8 MiB. Each block is filled
+- [x] **Step 2: Write `random.c`:** 10,000 slots; each call picks one and allocates, reallocates or frees it. Sizes are mostly under 512 bytes, sometimes up to 256 KiB, rarely up to 8 MiB. Each block is filled
   with a byte pattern from its slot and generation, checked before every free and realloc. A failure prints seed and call number.
-- [ ] **Step 3:** Run `make test`. Expected: doesn't build, `simple.c` is missing.
-- [ ] **Step 4: Implement `simple.c`:** 16-byte headers, first fit, neighbours joined on free, 1 MiB steps from `mmap`, one `pthread_mutex_t`. The aligned functions return `ENOMEM`,
+- [x] **Step 3:** Run `make test`. Expected: doesn't build, `simple.c` is missing.
+- [x] **Step 4: Implement `simple.c`:** 16-byte headers, first fit, neighbours joined on free, 1 MiB steps from `mmap`, one `pthread_mutex_t`. The aligned functions return `ENOMEM`,
   marked as a shortcut: it exists to be measured, not used.
-- [ ] **Step 5:** Run `make test`, with `random simple` for seeds 1 to 20 and a million calls each. Expected: all pass. Commit: `Allocator: one free list behind one lock`.
+- [x] **Step 5:** Run `make test`, with `random simple` for seeds 1 to 20 and a million calls each. Expected: all pass. Commit: `Allocator: one free list behind one lock`.
 
 ### Task 4: Segments, pages and size classes, for one thread
 
@@ -110,7 +110,7 @@ there in Fedora, and exits with its exit code.
 - An empty page goes back to its segment unless it's the only one of its class. An empty segment is unmapped, except one per heap.
 - `realloc` keeps the block if the new size fits and fills at least half of it. Otherwise it copies.
 
-- [ ] **Step 1: Write failing tests** (`unit alloc`), besides all of Task 3's:
+- [x] **Step 1: Write failing tests** (`unit alloc`), besides all of Task 3's:
   - `test_classes`: for every size from 1 to 65,536, `class_size(size_class(n)) >= n`, no smaller class fits, and above 128 bytes at most 12.5% is wasted.
   - `test_aligned`: every power of two from 16 to 2 MiB, with sizes 1, 100, 5,000 and 3 MiB, through `aligned_alloc`, `posix_memalign` and `memalign`. An alignment that isn't a power of two gives `EINVAL`.
   - `test_usable_size`: at least the requested size, and all of it can be written.
@@ -118,9 +118,9 @@ there in Fedora, and exits with its exit code.
   - `test_errno`: `errno = 1234`, then free one small and one huge block. It's still 1234.
   - `test_memory_returns`: allocate and free 512 MiB of 1,000-byte blocks. Resident memory ends less than 16 MiB above the start.
   - `test_misuse`, each in a child process that must end with `SIGABRT` and the message on stderr: `alloc: free of an address that isn't ours`, `alloc: free of the middle of a block`, `alloc: block freed twice`.
-- [ ] **Step 2:** Run and see them fail.
-- [ ] **Step 3:** Implement with a single static heap. Messages are written with `write(2)`, never `printf`, which could allocate.
-- [ ] **Step 4:** Run `make test`, with `random alloc` for seeds 1 to 20 and a million calls each. Expected: all pass. Commit: `Allocator: segments, pages and size classes`.
+- [x] **Step 2:** Run and see them fail.
+- [x] **Step 3:** Implement with a single static heap. Messages are written with `write(2)`, never `printf`, which could allocate.
+- [x] **Step 4:** Run `make test`, with `random alloc` for seeds 1 to 20 and a million calls each. Expected: all pass. Commit: `Allocator: segments, pages and size classes`.
 
 ### Task 5: A heap for every thread
 
@@ -144,16 +144,16 @@ new segment first collects one idle heap, so its empty segments go back. Heaps a
 
 **`fork`:** `pthread_atfork` holds the idle list's lock (a recursive one) across the fork. The child gives up the heaps of threads that no longer exist, marked as a shortcut: their free memory is lost to the child.
 
-- [ ] **Step 1: Write failing tests** in `threads.c`:
+- [x] **Step 1: Write failing tests** in `threads.c`:
   - `test_pass_around`: 16 threads allocate, fill, and hand blocks to random other threads, which check and free them. 20 million blocks.
   - `test_producer_consumer`: one thread only allocates and one only frees, 50 million blocks with at most 10,000 alive. Resident memory stays under 64 MiB.
   - `test_short_threads`: 20,000 threads, 16 at a time, each leaving 10 blocks for the main thread to free. Resident memory at the end is at most 1.5 times that after the first 1,000.
   - `test_burst_then_alone`: 16 threads each allocate and free 32 MiB, and end. The main thread then allocates 256 MiB. That's half of what the workers used, so peak resident memory (`VmHWM`) grows by less than 16 MiB.
   - `test_late_allocation`: a `pthread_key_t` destructor that allocates and frees, and sets its own key again until the last round. No crash.
   - `test_fork_busy`: 8 threads allocate without pause while the main thread forks 500 times. Each child allocates 1,000 blocks, frees them, and exits with 0 within 5 seconds.
-- [ ] **Step 2:** Run and see them fail with the single heap.
-- [ ] **Step 3:** Implement. A thread without a heap that only frees doesn't make one: everything it frees is remote.
-- [ ] **Step 4:** Run `make test`, then `make tsan` (the prefixed build with `-fsanitize=thread`, `threads` at a tenth of the counts). Expected: all pass, no ThreadSanitizer report. Commit: `Allocator: a heap for every thread`.
+- [x] **Step 2:** Run and see them fail with the single heap.
+- [x] **Step 3:** Implement. A thread without a heap that only frees doesn't make one: everything it frees is remote.
+- [x] **Step 4:** Run `make test`, then `make tsan` (the prefixed build with `-fsanitize=thread`, `threads` at a tenth of the counts). Expected: all pass, no ThreadSanitizer report. Commit: `Allocator: a heap for every thread`.
 
 ### Task 6: Inside real programs
 
@@ -161,24 +161,24 @@ new segment first collects one idle heap, so its empty segments go back. Heaps a
 
 **Interfaces, produces:** with `ALLOC_STATS=1`, one line on stderr at exit: `alloc: peak <KiB> KiB mapped, <KiB> KiB in blocks at exit, <KiB> KiB held but not in blocks, <KiB> KiB returned`
 
-- [ ] **Step 1: Write failing `real.sh`.** Each program runs with `LD_PRELOAD` and `ALLOC_STATS=1`, and the test fails if the line above is missing, because then ours wasn't in use.
+- [x] **Step 1: Write failing `real.sh`.** Each program runs with `LD_PRELOAD` and `ALLOC_STATS=1`, and the test fails if the line above is missing, because then ours wasn't in use.
   - Python: `PYTHONMALLOC=malloc python3 -m test test_json test_dict test_list test_re test_threading`.
   - Git: clone this repo locally, `git fsck --full` and `git gc`; exit code 0, and `git rev-parse HEAD` equals the original's.
   - SQLite: insert 500,000 rows, make an index, and `pragma integrity_check` prints `ok`.
-- [ ] **Step 2: Write failing `old-libc.sh`:** `objdump -T liballoc.so` shows no version above `GLIBC_2.34`. Then start a `debian:12` container with Podman, without root, with the library
+- [x] **Step 2: Write failing `old-libc.sh`:** `objdump -T liballoc.so` shows no version above `GLIBC_2.34`. Then start a `debian:12` container with Podman, without root, with the library
   mounted read-only, and run `perl -e 'print "ok"'` in it, ours preloaded and the stats line present.
-- [ ] **Step 3:** Run and see them fail. **Step 4:** Implement `stats.c`. It walks all heaps at exit and formats numbers itself. Fix what the real programs find, with a test in `unit.c` or `threads.c` for each.
-- [ ] **Step 5:** Run `make real`. Expected: all pass. Commit: `Allocator: runs Python, Git and SQLite`.
+- [x] **Step 3:** Run and see them fail. **Step 4:** Implement `stats.c`. It walks all heaps at exit and formats numbers itself. Fix what the real programs find, with a test in `unit.c` or `threads.c` for each.
+- [x] **Step 5:** Run `make real`. Expected: all pass. Commit: `Allocator: runs Python, Git and SQLite`.
 
 ### Task 7: Do the tests notice?
 
 **Files:** Create `alloc/tests/plant.sh`, `alloc/tests/planted/*.patch`
 
-- [ ] **Step 1:** Write one patch for each planted mistake: `remote` pushed without an atomic operation; `pending_next` read after `remote` is taken; `size_class` one too small at a doubling; a page never put back after it was full;
+- [x] **Step 1:** Write one patch for each planted mistake: `remote` pushed without an atomic operation; `pending_next` read after `remote` is taken; `size_class` one too small at a doubling; a page never put back after it was full;
   the thread-exit callback missing; the fork handler missing; the `calloc` clearing skipped.
-- [ ] **Step 2:** `plant.sh` applies each patch to a copy in `$HOME/cloud-build/plant`, never to the source. It runs `make test` and, if that passes, `make tsan`, with a 5-minute limit for each. It prints which test caught the mistake, and
+- [x] **Step 2:** `plant.sh` applies each patch to a copy in `$HOME/cloud-build/plant`, never to the source. It runs `make test` and, if that passes, `make tsan`, with a 5-minute limit for each. It prints which test caught the mistake, and
   exits with 1 if any wasn't caught. Afterwards it checks that no process it started is left.
-- [ ] **Step 3:** Run it three times. Expected: every mistake caught all three times. If one isn't, improve the tests, not the patch. Commit: `Allocator: planted mistakes are caught`.
+- [x] **Step 3:** Run it three times. Expected: every mistake caught all three times. If one isn't, improve the tests, not the patch. Commit: `Allocator: planted mistakes are caught`.
 
 ### Task 8: Measured
 
@@ -186,39 +186,39 @@ new segment first collects one idle heap, so its empty segments go back. Heaps a
 
 **Interfaces, produces:** `bench MODE THREADS SECONDS` prints operations per second and peak resident memory. It calls plain `malloc` and `free`, and the allocator is chosen with `LD_PRELOAD`.
 
-- [ ] **Step 1:** Modes: `small` (16 to 128 bytes), `mixed` (16 bytes to 32 KiB, 10,000 alive per thread), `remote` (each block freed by the next thread). Every mode touches the memory it gets.
-- [ ] **Step 2:** `run.py` runs glibc, jemalloc, mimalloc, `libsimple.so` and `liballoc.so` with 1, 4 and 16 threads, 5 rounds, in a changing order within each round. The real program is SQLite's work from Task 6, timed. It writes every raw
+- [x] **Step 1:** Modes: `small` (16 to 128 bytes), `mixed` (16 bytes to 32 KiB, 10,000 alive per thread), `remote` (each block freed by the next thread). Every mode touches the memory it gets.
+- [x] **Step 2:** `run.py` runs glibc, jemalloc, mimalloc, `libsimple.so` and `liballoc.so` with 1, 4 and 16 threads, 5 rounds, in a changing order within each round. The real program is SQLite's work from Task 6, timed. It writes every raw
   number, the kernel, the CPU and the versions to `book/data/alloc-bench.txt`, and prints medians with lowest and highest.
-- [ ] **Step 3:** List the running processes, close what doesn't belong, and run it. If a number looks too good or varies by more than 2 times, find out why before using it.
-- [ ] **Step 4:** If ours is more than 3 times slower than glibc anywhere, profile and fix the cause, run `make test tsan real plant` again, and measure everything again. Report what stays slower. Commit: `Allocator: measured`.
+- [x] **Step 3:** List the running processes, close what doesn't belong, and run it. If a number looks too good or varies by more than 2 times, find out why before using it.
+- [x] **Step 4:** If ours is more than 3 times slower than glibc anywhere, profile and fix the cause, run `make test tsan real plant` again, and measure everything again. Report what stays slower. Commit: `Allocator: measured`.
 
 ### Task 9: The book opens
 
 **Files:** Create `book/book.toml`, `book/src/SUMMARY.md`, `book/src/README.md`, `book/src/start/{how-to-read,setup,just-enough-c,big-picture}.md`, `book/src/appendix/{glossary,decisions,reading}.md`. Copy `check_links.py`,
 `mermaid.min.js` and `mermaid-init.js` from `../backend/book/`
 
-- [ ] **Step 1:** `book.toml` as in the backend repo, with the title `A Cloud From Scratch` and no repository links until publishing.
-- [ ] **Step 2:** Write the four opening chapters. *Setting Up* covers Fedora and Ubuntu, in a virtual machine or directly, and says why to take a snapshot. *Just Enough C* covers pointers, structs, casts, the preprocessor, undefined behaviour and `_Atomic`, each next to its Rust or Go
+- [x] **Step 1:** `book.toml` as in the backend repo, with the title `A Cloud From Scratch` and no repository links until publishing.
+- [x] **Step 2:** Write the four opening chapters. *Setting Up* covers Fedora and Ubuntu, in a virtual machine or directly, and says why to take a snapshot. *Just Enough C* covers pointers, structs, casts, the preprocessor, undefined behaviour and `_Atomic`, each next to its Rust or Go
   counterpart, with every example compiled. *The Big Picture* shows the eight projects and the finale, and marks what exists.
-- [ ] **Step 3:** Run `python book/check_links.py` and `mdbook build book`. Expected: no errors. Commit: `Book: opening chapters`.
+- [x] **Step 3:** Run `python book/check_links.py` and `mdbook build book`. Expected: no errors. Commit: `Book: opening chapters`.
 
 ### Task 10: The allocator's chapters
 
 **Files:** Create `book/src/alloc/{pages,one-list,going-wrong,segments,threads,real-programs,proof,the-real-one}.md`. Modify `SUMMARY.md`, the appendix, and the source files' `ANCHOR` comments
 
-- [ ] **Step 1:** Write chapters 1 to 7 with the spec's titles, in its order. Each has a "pause and predict", a "common mistake", a "what could be different", a "try it", and exercises with folded solutions. *Watching It Go Wrong* uses numbers from
+- [x] **Step 1:** Write chapters 1 to 7 with the spec's titles, in its order. Each has a "pause and predict", a "common mistake", a "what could be different", a "try it", and exercises with folded solutions. *Watching It Go Wrong* uses numbers from
   Task 8. *Proving It* says where ours loses.
-- [ ] **Step 2:** Write *The Real One* about mimalloc `v3.7.3`, linking to code at that tag only. It tours page, segment and cross-thread free, says what theirs has that ours lacks, builds it and runs its tests (follow the commands first), and shows how to
+- [x] **Step 2:** Write *The Real One* about mimalloc `v3.7.3`, linking to code at that tag only. It tours page, segment and cross-thread free, says what theirs has that ours lacks, builds it and runs its tests (follow the commands first), and shows how to
   pick a first issue, including the contributor agreement (CLA) that Microsoft asks for. It ends with ten interview questions with folded answers.
-- [ ] **Step 3:** Try every command, exercise answer and "if you change this" claim. Correct what isn't true.
-- [ ] **Step 4:** Run the link check and the build. Commit: `Book: the allocator`.
+- [x] **Step 3:** Try every command, exercise answer and "if you change this" claim. Correct what isn't true.
+- [x] **Step 4:** Run the link check and the build. Commit: `Book: the allocator`.
 
 ### Task 11: README, CI and an independent review
 
 **Files:** Create `README.md`, `.github/workflows/ci.yml`, `.github/workflows/pages.yml`. Modify `AGENTS.md`
 
-- [ ] **Step 1:** `README.md` has the table of eight projects with their status, the quick start, what the allocator does and its measured numbers. `AGENTS.md` gets the check commands and an "easy to get wrong" list, starting with the order in Task 5.
-- [ ] **Step 2:** `ci.yml` runs `make test tsan real` and the book checks on `ubuntu-latest`. `pages.yml` is the backend repo's. Neither runs before the repo is published, and the README doesn't claim otherwise.
-- [ ] **Step 3:** In a fresh `fedora:44` container, clone the repo and follow the README and *Setting Up* word for word. Fix what doesn't work.
-- [ ] **Step 4:** A fresh reviewer who hasn't seen this work reads code, tests and chapters against the design. Fix every important finding, with a test where code was wrong. Run `make test tsan real plant` and the book checks one last time.
-- [ ] **Step 5:** Commit: `Allocator: README, CI and review fixes`. Tell Arul what's done, what stays slower or limited, and ask about publishing. Project 2 starts with its own short design.
+- [x] **Step 1:** `README.md` has the table of eight projects with their status, the quick start, what the allocator does and its measured numbers. `AGENTS.md` gets the check commands and an "easy to get wrong" list, starting with the order in Task 5.
+- [x] **Step 2:** `ci.yml` runs `make test tsan real` and the book checks on `ubuntu-latest`. `pages.yml` is the backend repo's. Neither runs before the repo is published, and the README doesn't claim otherwise.
+- [x] **Step 3:** In a fresh `fedora:44` container, clone the repo and follow the README and *Setting Up* word for word. Fix what doesn't work.
+- [x] **Step 4:** A fresh reviewer who hasn't seen this work reads code, tests and chapters against the design. Fix every important finding, with a test where code was wrong. Run `make test tsan real plant` and the book checks one last time.
+- [x] **Step 5:** Commit: `Allocator: README, CI and review fixes`. Tell Arul what's done, what stays slower or limited, and ask about publishing. Project 2 starts with its own short design.
