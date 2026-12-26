@@ -17,6 +17,8 @@ const HELP: &[(&str, &str)] = &[
     ("break PLACE", "stop there. A place is FUNCTION, FILE:LINE or *ADDRESS"),
     ("breakpoints", "list them"),
     ("delete N", "remove breakpoint N"),
+    ("backtrace", "who called this function, and who called them"),
+    ("frame N", "look at line N of the backtrace"),
     ("registers", ""),
     ("memory ADDRESS COUNT", "ADDRESS can be a register, such as $rsp"),
     ("disassemble [ADDRESS]", "the next ten instructions"),
@@ -58,6 +60,7 @@ impl Session {
             "b" => Some("break"),
             "r" => Some("run"),
             "si" => Some("stepi"),
+            "bt" => Some("backtrace"),
             _ => names.clone().find(|n| *n == word).or_else(|| names.clone().find(|n| n.starts_with(word))),
         };
         match short {
@@ -94,6 +97,23 @@ impl Session {
                 }
             }
             Some("delete") => self.dbg.delete_point(number(rest)? as usize)?,
+            Some("backtrace") => {
+                let (views, ending) = self.dbg.views(self.dbg.current)?;
+                for (i, v) in views.iter().enumerate() {
+                    println!("#{i:<3}{}", describe(&v.spot));
+                }
+                if let Some(why) = ending {
+                    println!("I can't go further: {why}");
+                }
+            }
+            Some("frame") => {
+                let (views, _) = self.dbg.views(self.dbg.current)?;
+                let n = if rest.is_empty() { self.dbg.selected } else { number(rest)? as usize };
+                let Some(v) = views.get(n) else { fail!("there are only {} frames", views.len()) };
+                self.dbg.selected = n;
+                println!("#{n:<3}{}", describe(&v.spot));
+                self.show_source(&v.spot);
+            }
             Some("registers") => {
                 for (name, value) in register_list(&self.dbg.process()?.regs(self.dbg.current)?) {
                     println!("{name:<4}{:<20}{value}", format!("  {value:#x}"));
@@ -199,6 +219,7 @@ impl Session {
 
 fn describe(spot: &Spot) -> String {
     match &spot.function {
+        Some(name) if name.starts_with('<') => name.to_string(),
         Some(name) if spot.line == 0 => format!("{name}{}", spot.place()),
         Some(name) => format!("{name} at {}", spot.place()),
         None => spot.place(),

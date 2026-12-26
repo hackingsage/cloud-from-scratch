@@ -5,6 +5,7 @@ use crate::fail;
 use crate::image::{Image, Images};
 use crate::place::Place;
 use crate::process::{Event, Process, Tid};
+use crate::unwind::{self, Frame};
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
@@ -29,6 +30,15 @@ pub struct Spot {
     pub offset: u64,
     /// The file that this code came from.
     pub image: PathBuf,
+}
+
+/// One line of a backtrace.
+#[derive(Debug, Clone)]
+pub struct View {
+    pub frame: Frame,
+    /// 0 is the innermost of the functions that were inlined into each other here.
+    pub depth: usize,
+    pub spot: Spot,
 }
 
 impl Spot {
@@ -63,6 +73,8 @@ pub struct Debugger {
     pub images: Images,
     /// The thread that the user looks at.
     pub current: Tid,
+    /// The line of the backtrace that the user has chosen.
+    pub selected: usize,
     pub points: Vec<Point>,
     next_number: usize,
 }
@@ -71,7 +83,7 @@ const AT_ENTRY: u64 = 9;
 
 impl Debugger {
     pub fn new(program: PathBuf, args: Vec<OsString>, env: Vec<(OsString, OsString)>, quiet: bool) -> Debugger {
-        Debugger { program, args, env, quiet, process: None, images: Images::default(), current: 0, points: Vec::new(), next_number: 1 }
+        Debugger { program, args, env, quiet, process: None, images: Images::default(), current: 0, selected: 0, points: Vec::new(), next_number: 1 }
     }
 
     pub fn join(pid: Tid) -> Result<Debugger> {
@@ -236,6 +248,24 @@ impl Debugger {
     }
     // ANCHOR_END: spots
 
+    /// Everything that a backtrace shows: a frame has more than one line if functions were inlined.
+    pub fn views(&self, tid: Tid) -> Result<(Vec<View>, Option<String>)> {
+        let (frames, ending) = unwind::callers(self.process()?, &self.images, tid)?;
+        let mut views = Vec::new();
+        for frame in frames {
+            let spots = if frame.signal { vec![Spot { function: Some("<signal handler called>".into()), ..Spot::default() }] } else { self.spots(frame.pc, frame.caller) };
+            for (depth, spot) in spots.into_iter().enumerate() {
+                // What's behind `main` is the C library's business, and never what somebody is looking for.
+                let main = spot.function.as_deref() == Some("main") && spot.line != 0;
+                views.push(View { frame: frame.clone(), depth, spot });
+                if main {
+                    return Ok((views, None));
+                }
+            }
+        }
+        Ok((views, ending))
+    }
+
     pub fn add_point(&mut self, place: Place) -> Result<&Point> {
         if !self.running() && self.images.list.is_empty() {
             self.images = Images::of_file(&self.program)?;
@@ -296,6 +326,7 @@ impl Debugger {
     /// Lets the program run until something happens that the user wants to know.
     // ANCHOR: go
     pub fn go(&mut self) -> Result<Stop> {
+        self.selected = 0;
         loop {
             let p = self.process_mut()?;
             if !p.has_events() {
@@ -326,6 +357,7 @@ impl Debugger {
     /// One instruction.
     pub fn step_instruction(&mut self) -> Result<Stop> {
         let tid = self.current;
+        self.selected = 0;
         let p = self.process_mut()?;
         let here = p.regs(tid)?.rip;
         let deliver = p.threads.get(&tid).is_some_and(|t| t.reported != Some(here));
