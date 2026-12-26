@@ -4,6 +4,12 @@ What we decided, what else was possible, and why. Newest first.
 
 | Decision | Instead of | Why |
 |---|---|---|
+| Delve as the real project of Part II | BugStalker, which is in Rust like ours | it takes contributions from outside, and BugStalker merged none in half a year |
+| Watchpoints with debug registers only | stepping and comparing | thousands of times faster. The price is four places at most |
+| Say `<optimized out>` | show what's in the register | a wrong value is worse than none |
+| Rules from `.eh_frame` | frame pointers | these are wrong in optimised code, and nobody would notice |
+| `gimli` and `object` decode the files | reading them by hand, or `addr2line` | the meaning is interesting, and the packing isn't. `addr2line` would do the interesting part as well |
+| `PTRACE_SEIZE` and `PTRACE_INTERRUPT` | `PTRACE_ATTACH` and `SIGSTOP` | a stop without a signal doesn't disturb the program, and can't be mistaken for another one |
 | A whole heap waits when its thread ends | giving up single pages | much simpler, and a page's owner never changes. It costs memory if many threads end and few remain |
 | Freed blocks go back to their owner | keeping them in the thread that frees | otherwise memory grows without limit if one thread allocates and another frees |
 | Two lists: blocks in the page, pages in the heap | one list per heap for all blocks | one message for many blocks, and blocks of a page stay together |

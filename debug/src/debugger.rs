@@ -44,6 +44,14 @@ pub struct View {
 }
 
 impl Spot {
+    /// For a breakpoint: the line, or if there's none, the function's name.
+    fn target(&self) -> String {
+        match (&self.function, self.line) {
+            (Some(name), 0) => format!("{name}{}", self.place()),
+            _ => self.place(),
+        }
+    }
+
     pub fn place(&self) -> String {
         match (&self.function, self.line) {
             (_, 1..) => {
@@ -191,7 +199,7 @@ impl Debugger {
         // shortcut: code that libraries run while they're loaded comes before that, so nobody can stop there
         let notes = std::fs::read(format!("/proc/{}/auxv", p.pid))
             .map_err(|e| Error(format!("can't find the program's entry: {e}")))?;
-        let mut pairs = notes.chunks_exact(16).map(|c| (word(&c[..8]), word(&c[8..])));
+        let mut pairs = notes.as_chunks::<16>().0.iter().map(|c| (word(&c[..8]), word(&c[8..])));
         let Some((_, entry)) = pairs.find(|&(key, _)| key == AT_ENTRY) else {
             fail!("can't find the program's entry")
         };
@@ -251,7 +259,7 @@ impl Debugger {
                     }
                 }
                 if let Some(&a) = addrs.first() {
-                    text = self.spots(a, false).first().map_or(String::new(), |s| s.place());
+                    text = self.spots(a, false).first().map_or(String::new(), |s| s.target());
                 }
             }
             Place::Line(file, line) => {

@@ -20,6 +20,20 @@ jobs:
         env:
           PATH: /usr/bin:/bin # the system's Python, which the test package belongs to
 
+  debug:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: debug
+    steps:
+      - uses: actions/checkout@v5
+      - run: sudo apt-get update && sudo apt-get install -y gcc gdb make
+      - run: rustup toolchain install 1.100 --profile minimal --component rustfmt,clippy && rustup default 1.100
+      - run: echo 0 | sudo tee /proc/sys/kernel/yama/ptrace_scope # joining a program that isn't our child
+      - run: cargo fmt --check && cargo clippy --all-targets -- -D warnings
+      - run: cargo test
+
   book:
     runs-on: ubuntu-latest
     steps:

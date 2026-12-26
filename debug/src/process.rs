@@ -658,7 +658,7 @@ impl Process {
         ptrace(libc::PTRACE_GETFPREGS, tid, 0, &mut regs as *mut _ as u64)
             .map_err(|e| Error(format!("can't read the registers: {}", e.desc())))?;
         let mut all = [0; 16];
-        for (value, four) in all.iter_mut().zip(regs.xmm_space.chunks_exact(4)) {
+        for (value, four) in all.iter_mut().zip(regs.xmm_space.as_chunks::<4>().0) {
             *value = four.iter().rev().fold(0, |n, &part| n << 32 | part as u128);
         }
         Ok(all)

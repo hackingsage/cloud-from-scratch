@@ -23,6 +23,11 @@ Designs and plans are in `docs/superpowers/`.
 cd alloc && make && make test && make tsan    # a minute; needs GCC and libtsan
 cd alloc && make real                         # needs git, sqlite3, Python with its test package, Podman and the network
 cd alloc && make plant                        # after every change of alloc/*.c or its tests; some minutes
+cd debug && cargo test                        # a minute; needs GCC, GDB, and make for ../alloc
+cd debug && cargo fmt --check && cargo clippy
+bash debug/tests/plant.sh ~/cloud-build/debug-plant                           # after changes in debug/; 7 minutes
+bash debug/tests/real.sh debug/target/debug/debug ~/cloud-build/mimalloc      # needs mimalloc 3.7.3 (book, Part I)
+bash debug/tests/every_address.sh debug/target/debug/examples/where PROGRAM   # after changes in lines.rs
 gcc -std=gnu11 -Wall -o /tmp/c book/code/just_enough.c && /tmp/c
 python3 book/check_links.py && mdbook build book
 ```
@@ -41,6 +46,12 @@ python3 book/check_links.py && mdbook build book
 - **No symbol newer than `GLIBC_2.34`.** `make real` checks it.
 - **`tests/planted/*.patch` are changes of `alloc.c` and `internal.h`.** If one doesn't apply any more, make it again. A mistake that isn't
   caught needs a better test, not another patch.
+- **In `debug/`, only `process.rs` calls `ptrace`**, and it waits for *all* children of the process. So a test that uses the library directly
+  gets a file of its own.
+- **Never show a value that isn't certain.** `Where::Gone` and `<optimized out>` are right answers. Nothing may turn them into a zero.
+- **A thread that stands at a breakpoint's address has not always hit it.** `Thread::reported` knows. Don't replace it by a look at `rip`.
+- **Nothing from a file or from the program may cause a panic:** no `unwrap`, no indexing, no unchecked arithmetic. `tests/strange.rs` looks for them.
+- **`functions_at` differs from GDB on purpose** in 3.6% of the addresses in mimalloc. Its comment says why.
 - **Fedora's mimalloc package doesn't replace `malloc`.** `bench/run.py` stops if an allocator isn't really in use. Keep that check.
 
 ## Claims need measurements

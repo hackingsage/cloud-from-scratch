@@ -9,6 +9,13 @@ Short, on purpose. Each of these is worth your evening.
 - Jeff Bonwick: *The Slab Allocator* (1994). How a kernel does it. Pages with blocks of one size come from here.
 - The [malloc page of the glibc wiki](https://sourceware.org/glibc/wiki/MallocInternals): how the allocator works that you use every day.
 
+## Debuggers
+
+- Sy Brand: *Building a Debugger* (2025). A whole book about our Part II, in C++, with much more detail.
+- The [DWARF 5 standard](https://dwarfstd.org/dwarf5std.html). Not for reading from start to end. Chapter 2 explains the ideas, and chapter 6.4 the rules for callers.
+- `man ptrace`. Long, and every sentence is there because somebody needed it.
+- Robert O'Callahan and others: *Engineering Record and Replay for Deployability* (2017). How `rr` can go backwards.
+
 ## Dividing without dividing
 
 - Daniel Lemire, Owen Kaser, Nathan Kurz: *Faster Remainder by Direct Computation* (2019).

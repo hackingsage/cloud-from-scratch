@@ -12,7 +12,7 @@ It's the systems companion of [Inference From Scratch](https://github.com/hackin
 | | Project | Folder | Language | What it teaches | Status |
 |---|---|---|---|---|---|
 | 1 | Memory allocator | [`alloc/`](alloc/) | C | virtual memory, threads, atomics | **built** |
-| 2 | Debugger | `debug/` | Rust | processes, signals, machine code | planned |
+| 2 | Debugger | [`debug/`](debug/) | Rust | processes, signals, machine code | **built** |
 | 3 | Async runtime | `runtime/` | Rust | `epoll`, wakeups, scheduling | planned |
 | 4 | TCP/IP stack | `net/` | Rust | packets, retransmission, congestion | planned |
 | 5 | Storage engine | `store/` | Rust | B+trees, crash safety, transactions | planned |
@@ -33,7 +33,7 @@ mdbook serve book --open
 
 ## Quick start
 
-You need Linux on an x86-64 processor, with GCC, Make and Python. On Fedora:
+You need Linux on an x86-64 processor, with GCC, Make and Python (and Rust for the second project). On Fedora:
 
 ```bash
 sudo dnf install gcc make git python3
@@ -75,6 +75,35 @@ SQLite is as fast with ours as with the others, within the noise. [How it was me
 [all numbers](book/data/alloc-bench.txt).
 
 It's made for learning. For real work, take mimalloc or jemalloc.
+
+## Project 2: the debugger
+
+`debug` stops C programs where you say, and shows lines, callers and variables. With `watch`, it finds the line that overwrites a variable.
+
+```text
+> watch cart->owner
+> continue
+thread 1 changed cart->owner: 0x4011b8 "somebody" -> 0xfa <unreadable>
+  add_item (cart=0x7f046e810000, price=250) at overflow.c:11
+```
+
+```bash
+cd debug
+cargo build --release
+gcc -g -o /tmp/shop tests/programs/shop.c
+./target/release/debug /tmp/shop    # then: break add_item, run, print *cart, help
+```
+
+| | |
+|---|---|
+| Checked against GDB | the same stops, callers after each of 150 instructions, and variables, with and without optimisation. Of 969 values in optimised code, it knows 863, and none was wrong |
+| A program we didn't write | in mimalloc's stress test, all 54,383 addresses are compared with GDB: 99.6% have the same line, and 96.4% the same functions |
+| Threads | 16 threads run over a breakpoint 1,600 times, and it stops 1,600 times |
+| Honest | what it can't know, it says: `<optimized out>`, never a guess |
+| Tests | 2,100 damaged files, and twelve mistakes that we plant to see whether the tests notice |
+
+It needs Rust 1.100, and GDB for the tests. [The story of its worst bug](https://hackingsage.github.io/cloud-from-scratch/debug/hunt.html), and
+[all measurements](book/data/debug-bench.txt). For real work, take GDB, LLDB or Delve.
 
 ## License
 

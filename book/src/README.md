@@ -13,7 +13,7 @@ You can read basic Rust and Go. You've heard of processes, threads and TCP, perh
 | Part | Project | Language | Status |
 |---|---|---|---|
 | I | Memory allocator | C | **built** |
-| II | Debugger | Rust | planned |
+| II | Debugger | Rust | **built** |
 | III | Async runtime | Rust | planned |
 | IV | TCP/IP stack | Rust | planned |
 | V | Storage engine | Rust | planned |
@@ -23,7 +23,7 @@ You can read basic Rust and Go. You've heard of processes, threads and TCP, perh
 
 ## Three promises
 
-1. **It works for real.** Each project has to do its job for a program that we didn't write. Our allocator runs Python, Git and SQLite.
+1. **It works for real.** Each project has to do its job for a program that we didn't write. Our allocator runs Python, Git and SQLite. Our debugger looks into mimalloc's stress test.
 2. **You'll see it fail first.** Before each good solution comes the simple one, and we watch it break.
 3. **Every number was measured**, in a Fedora virtual machine on a laptop with a Core Ultra 9 185H. The raw data is in the repository, also where ours loses.
 

@@ -15,7 +15,7 @@ flowchart BT
     D["debugger (2)"] -.-> APP
 ```
 
-Only the memory allocator exists so far. The book grows with the projects.
+The memory allocator and the debugger exist so far. The book grows with the projects.
 
 ## The finale
 

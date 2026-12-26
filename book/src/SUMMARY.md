@@ -20,6 +20,17 @@
 - [Proving It](alloc/proof.md)
 - [The Real One: mimalloc](alloc/the-real-one.md)
 
+# Part II: The Debugger (Rust)
+
+- [Taking Control](debug/control.md)
+- [One Byte](debug/one-byte.md)
+- [From Addresses to Lines](debug/lines.md)
+- [Step, Next, Finish](debug/stepping.md)
+- [Who Called Me?](debug/callers.md)
+- [What's in a Variable](debug/variables.md)
+- [Threads, Watchpoints and a Memory Bug](debug/hunt.md)
+- [The Real One: Delve](debug/the-real-one.md)
+
 # Appendix
 
 - [Glossary](appendix/glossary.md)

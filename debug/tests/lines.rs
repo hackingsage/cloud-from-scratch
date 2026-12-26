@@ -105,6 +105,7 @@ fn in_a_library() {
 fn no_debug_information() {
     let path = program("loop", &["-g0"]);
     let out = session(&path, &[], &["break add", "run", "break loop.c:7"]);
+    out.has("breakpoint 1 at add+0x0 in ");
     out.has("stopped at breakpoint 1: add+0x0 in ");
     out.has("error: ");
     let bare = program("loop", &["-g0", "-s"]);

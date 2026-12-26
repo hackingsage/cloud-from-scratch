@@ -18,8 +18,10 @@ This book needs **Linux on an x86-64 processor** (Intel or AMD). Later parts tal
 On Fedora:
 
 ```bash
-sudo dnf install gcc make git gdb perf sqlite python3-test jemalloc
+sudo dnf install gcc make git gdb perf sqlite python3-test jemalloc cmake gcc-c++
 ```
+
+From Part II on, you need [Rust](https://rustup.rs), 1.100 or newer.
 
 On Ubuntu or Debian: `sudo apt install gcc make git gdb sqlite3 podman`. Python's own tests, which `make real` uses, are in a package with Python's version in its name, such as `libpython3.12-testsuite`.
 
