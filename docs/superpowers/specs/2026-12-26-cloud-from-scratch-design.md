@@ -1,6 +1,6 @@
 # A Cloud From Scratch: design
 
-Status: approved by Arul on 2026-12-26. Project 1, the allocator, is built. Project 2, the debugger, has [its own design](2026-12-26-debugger-design.md).
+Status: approved by Arul on 2026-12-26. Projects 1 (allocator) and 2 ([debugger](2026-12-26-debugger-design.md)) are built. Project 3, the async runtime, has [its own design](2026-12-26-runtime-design.md).
 
 ## What and why
 
