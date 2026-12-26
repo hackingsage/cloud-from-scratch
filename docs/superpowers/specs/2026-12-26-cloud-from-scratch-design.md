@@ -132,7 +132,8 @@ machine back to how it was. Arul's own folders are in there too, so tests stay i
 
 **The virtual machine project.** Project 8 needs KVM, and Fedora has no `/dev/kvm`, because VMware here runs on top of Windows' Hyper-V. The plan for project 8 is a small
 Linux in WSL2, whose published build settings include KVM. **That it works there is not tested**, and can't be before a Linux is installed in WSL. If it doesn't
-work, Claude brings Arul the options in project 8's design. An early check covers eBPF for project 7.
+work, Claude brings Arul the options in project 8's design. eBPF for project 7 does work: `tools/check-bpf.c`
+loaded and attached a program on kernel 7.3.6 on 2026-12-26.
 
 **Where files live.** The source is on D:. It's copied to `~/cloud-src` in Fedora for every run, and that copy is never edited. Build output goes to `~/cloud-build`.
 

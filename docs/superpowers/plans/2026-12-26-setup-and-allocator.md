@@ -58,16 +58,16 @@ there in Fedora, and exits with its exit code.
 - [x] **Step 1:** Create the repo, with the design and this plan. Commit.
 - [x] **Step 2:** Snapshot `before-cloud`, and an SSH key that Arul added to Fedora.
 - [x] **Step 3:** Write `.local/vm`. Check that `.local/vm 'exit 7'` exits with 7, that a file deleted on D: is gone in the copy, and that `git status` in the copy is as clean as on D:.
-- [ ] **Step 4:** Arul installs the missing packages: `sqlite`, `python3-test`, `jemalloc`, `mimalloc`. The rest is already there.
+- [x] **Step 4:** Arul installs the missing packages: `sqlite`, `python3-test`, `jemalloc`, `mimalloc`. The rest is already there.
 
 ### Task 2: Will project 7 work here?
 
 **Files:** Create `tools/check-bpf.c`
 
-- [ ] **Step 1:** Check that `/sys/kernel/btf/vmlinux` exists, load a tracepoint program of two instructions (`r0 = 0; exit`) with the raw `bpf` system call,
+- [x] **Step 1:** Check that `/sys/kernel/btf/vmlinux` exists, load a tracepoint program of two instructions (`r0 = 0; exit`) with the raw `bpf` system call,
   attach it to `raw_syscalls/sys_enter` through `perf_event_open`, and print `bpf: ok`. Any failure prints the step and `errno`, and exits with 1. No extra library.
-- [ ] **Step 2:** Run it without root. Expected: fails with `EPERM` at loading, which shows that failures are reported. Then Arul runs it with `sudo`. Expected: `bpf: ok`.
-- [ ] **Step 3:** Write the result, with the kernel version, into the design, and commit. If it fails, tell Arul, and go on with Task 3: only project 7 depends on it.
+- [x] **Step 2:** Run it without root. Expected: fails with `EPERM` at loading, which shows that failures are reported. Then Arul runs it with `sudo`. Expected: `bpf: ok`.
+- [x] **Step 3:** Write the result, with the kernel version, into the design, and commit. If it fails, tell Arul, and go on with Task 3: only project 7 depends on it.
 
 ### Task 3: One free list
 
