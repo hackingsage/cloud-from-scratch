@@ -1,9 +1,18 @@
 // One thread, one property at a time. Built twice: for simple.c, and with -DREAL for the real allocator.
 #include <signal.h>
 #include <sys/resource.h>
+#include <sys/syscall.h>
 #include <sys/wait.h>
 #include <unistd.h>
 #include "test.h"
+
+// Ours is found before the C library's, so the allocator calls this one.
+static bool refuse_munmap;
+int munmap(void *at, size_t size) {
+    if (!refuse_munmap) return syscall(SYS_munmap, at, size);
+    errno = ENOMEM; // Linux does say this, if a process has too many mappings
+    return -1;
+}
 
 static void test_alignment(void) {
     for (size_t size = 0; size <= 4096; size++) {
@@ -144,11 +153,53 @@ static void test_out_of_memory(void) {
 }
 
 static void test_errno(void) {
-    void *small = a_malloc(100), *huge = a_malloc(10 << 20);
+    enum { COUNT = 20000 }; // enough for several segments
+    static void *small[COUNT];
+    for (int i = 0; i < COUNT; i++) small[i] = a_malloc(1000);
+    void *huge = a_malloc(10 << 20);
+    refuse_munmap = true;
     errno = 1234;
-    a_free(small);
+    for (int i = 0; i < COUNT; i++) a_free(small[i]);
+    CHECK(errno == 1234, "after small blocks");
     a_free(huge);
-    CHECK(errno == 1234);
+    CHECK(errno == 1234, "after a huge block");
+    refuse_munmap = false;
+}
+
+static void test_page_aligned(void) {
+    for (size_t size = 0; size < 300000; size += 4999) {
+        char *v = a_valloc(size), *p = a_pvalloc(size);
+        CHECK(v && p && (uintptr_t)v % 4096 == 0 && (uintptr_t)p % 4096 == 0, "size %zu", size);
+        CHECK(a_malloc_usable_size(p) >= ((size + 4095) & ~4095UL), "pvalloc promises whole pages");
+        memset(v, 1, size);
+        memset(p, 2, size);
+        a_free(v);
+        a_free(p);
+    }
+    errno = 0;
+    CHECK(a_pvalloc(SIZE_MAX - 100) == NULL && errno == ENOMEM);
+}
+
+// Large blocks are kept for a while. They must come back whole, clean for calloc, and not without limit.
+static void test_large_reuse(void) {
+    for (size_t size = 70000; size < 3 << 20; size += size / 3) {
+        char *p = a_malloc(size);
+        memset(p, 0xAA, size);
+        a_free(p);
+        p = a_calloc(1, size - 1000);
+        for (size_t i = 0; i < size - 1000; i++) CHECK(p[i] == 0, "size %zu, byte %zu", size, i);
+        a_free(p);
+        p = a_aligned_alloc(1 << 20, size - 2000);
+        CHECK(p && (uintptr_t)p % (1 << 20) == 0 && a_malloc_usable_size(p) >= size - 2000);
+        memset(p, 0xBB, size - 2000);
+        a_free(p);
+    }
+    static void *blocks[200];
+    long before = memory_kib("VmRSS");
+    for (int i = 0; i < 200; i++) memset(blocks[i] = a_malloc(1 << 20), 1, 1 << 20);
+    for (int i = 0; i < 200; i++) a_free(blocks[i]);
+    long after = memory_kib("VmRSS");
+    CHECK(after - before < 17 << 10, "%ld KiB before, %ld after", before, after);
 }
 
 static void test_memory_returns(void) {
@@ -166,7 +217,8 @@ static void test_memory_returns(void) {
 
 static int on_stack;
 static void free_twice(void) { void *p = a_malloc(100); a_free(p); a_free(p); }
-static void free_huge_twice(void) { void *p = a_malloc(1 << 20); a_free(p); a_free(p); }
+static void free_large_twice(void) { void *p = a_malloc(1 << 20); a_free(p); a_free(p); }
+static void free_huge_twice(void) { void *p = a_malloc(10 << 20); a_free(p); a_free(p); }
 static void free_middle(void) { a_free((char *)a_malloc(100) + 16); }
 static void free_huge_middle(void) { a_free((char *)a_malloc(1 << 20) + 16); }
 static void free_static(void) { a_free(&on_stack); }
@@ -179,6 +231,7 @@ static void free_unused_page(void) { // the last page of a segment, which these 
 static void test_misuse(void) {
     static const struct { void (*run)(void); const char *message; } cases[] = {
         {free_twice, "alloc: block freed twice\n"},
+        {free_large_twice, "alloc: block freed twice\n"},
         {free_huge_twice, "alloc: free of an address that isn't ours\n"},
         {free_middle, "alloc: free of the middle of a block\n"},
         {free_huge_middle, "alloc: free of the middle of a block\n"},
@@ -220,6 +273,8 @@ static const struct test tests[] = {
     {"usable_size", test_usable_size},
     {"out_of_memory", test_out_of_memory},
     {"errno", test_errno},
+    {"page_aligned", test_page_aligned},
+    {"large_reuse", test_large_reuse},
     {"memory_returns", test_memory_returns},
     {"misuse", test_misuse},
 #endif

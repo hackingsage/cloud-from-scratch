@@ -28,6 +28,7 @@ _Noreturn void die(const char *message) {
 
 static struct heap *idle_take(void);
 static void idle_give(struct heap *h);
+static struct segment *segment_new_or_collect(struct heap *h, enum kind kind, size_t bytes, size_t align);
 
 // ---- Pages ----------------------------------------------------------------------------------------------------------
 
@@ -67,10 +68,13 @@ static struct page *page_new(struct heap *h, unsigned cls) {
         // Threads that ended may have blocks that were freed later. One idle heap for each new segment is enough.
         struct heap *idle = idle_take();
         if (idle) idle_give(idle);
-        s = segment_new(kind, 0, 0);
+        s = segment_new_or_collect(h, kind, 0, 0);
+        if (s) {
+            s->heap = h;
+            segment_link(h, s);
+        }
+        s = h->open[kind]; // even without a new one, collecting may have emptied a page
         if (!s) return NULL;
-        s->heap = h;
-        segment_link(h, s);
     }
     struct page *page = &s->pages[__builtin_ctzl(s->unused)];
     s->unused &= s->unused - 1; // clears the lowest bit
@@ -214,8 +218,23 @@ static inline void *alloc_small(size_t size) {
 }
 // ANCHOR_END: alloc_small
 
+// ANCHOR: huge
+// shortcut: each block above 64 KiB is a mapping of its own, and Linux allows about 65,000 of those for a process
 static void *alloc_huge(size_t size, size_t align) {
-    struct segment *s = size > PTRDIFF_MAX - 4 * SEGMENT_SIZE ? NULL : segment_new(HUGE, size, align);
+    if (size > PTRDIFF_MAX - 4 * SEGMENT_SIZE) {
+        errno = ENOMEM;
+        return NULL;
+    }
+    struct heap *h = my_heap;
+    size_t need = huge_offset(align) + size;
+    for (int i = 0; i < SPARES; i++) {
+        struct segment *s = h->spare[i];
+        if (!s || s->mapped < need || s->mapped / 2 > need) continue;
+        h->spare[i] = NULL;
+        h->spare_bytes -= s->mapped;
+        return s->huge = (char *)s + huge_offset(align);
+    }
+    struct segment *s = segment_new_or_collect(h, HUGE, size, align);
     if (!s) {
         errno = ENOMEM;
         return NULL;
@@ -223,8 +242,36 @@ static void *alloc_huge(size_t size, size_t align) {
     return s->huge;
 }
 
+static void spare_drop(struct heap *h, unsigned i) {
+    if (!h->spare[i]) return;
+    h->spare_bytes -= h->spare[i]->mapped;
+    segment_free(h->spare[i]);
+    h->spare[i] = NULL;
+}
+
+static void free_huge(struct segment *s) {
+    struct heap *h = my_heap;
+    if (h == &no_heap || s->mapped > SPARE_MAX) {
+        segment_free(s);
+        return;
+    }
+    s->huge = NULL;
+    s->used_before = true;
+    unsigned place = 0;
+    while (place < SPARES && h->spare[place]) place++;
+    while (place == SPARES || h->spare_bytes + s->mapped > SPARE_BYTES) {
+        unsigned i = h->next_spare++ % SPARES; // each one's turn comes
+        spare_drop(h, i);
+        if (place == SPARES) place = i;
+    }
+    h->spare[place] = s;
+    h->spare_bytes += s->mapped;
+}
+// ANCHOR_END: huge
+
 // ANCHOR: find_page
-// The page of a block. Stops the program if `p` isn't the start of one.
+// The page of a block. Stops the program if `p` is in the middle of one. (It doesn't notice an address that would be a
+// block, but was never handed out.)
 static inline struct page *find_page(struct segment *s, const void *p) {
     size_t offset = (uintptr_t)p % SEGMENT_SIZE;
     struct page *page = &s->pages[offset >> s->shift];
@@ -252,20 +299,26 @@ static struct heap *idle_take(void) {
     return h;
 }
 
-static void idle_give(struct heap *h) {
-    // Return everything that's empty first, also the last pages and segments that a busy heap keeps.
+// Returns everything that's empty, also the last pages and segments that a busy heap keeps.
+static void heap_trim(struct heap *h) {
     heap_collect(h);
-    for (unsigned c = 0; c < CLASSES; c++) {
-        struct page *page = h->pages[c];
-        if (page && !page->next && atomic_load_explicit(&page->used, memory_order_relaxed) == 0) page_release(h, page);
-    }
-    for (int kind = SMALL; kind <= MEDIUM; kind++) {
-        struct segment *s = h->open[kind];
-        if (s && !s->next && s->unused == s->all) {
+    for (unsigned c = 0; c < CLASSES; c++)
+        for (struct page *page = h->pages[c], *next; page; page = next) {
+            next = page->next;
+            if (atomic_load_explicit(&page->used, memory_order_relaxed) == 0) page_release(h, page);
+        }
+    for (int kind = SMALL; kind <= MEDIUM; kind++)
+        for (struct segment *s = h->open[kind], *next; s; s = next) {
+            next = s->next;
+            if (s->unused != s->all) continue;
             segment_unlink(h, s);
             segment_free(s);
         }
-    }
+    for (unsigned i = 0; i < SPARES; i++) spare_drop(h, i);
+}
+
+static void idle_give(struct heap *h) {
+    heap_trim(h);
     pthread_mutex_lock(&heaps_lock);
     h->next_idle = NULL;
     if (idle_last) idle_last->next_idle = h;
@@ -274,6 +327,25 @@ static void idle_give(struct heap *h) {
     pthread_mutex_unlock(&heaps_lock);
 }
 // ANCHOR_END: idle
+
+// ANCHOR: collect_all
+// Linux has no more memory for us. Before we say so, we return everything that's free, in all heaps that we may touch.
+static struct segment *segment_new_or_collect(struct heap *h, enum kind kind, size_t bytes, size_t align) {
+    struct segment *s = segment_new(kind, bytes, align);
+    if (s) return s;
+    if (h != &no_heap) heap_trim(h);
+    pthread_mutex_lock(&heaps_lock);
+    struct heap *idle = idle_first; // the whole line at once, so that we meet each one only once
+    idle_first = idle_last = NULL;
+    pthread_mutex_unlock(&heaps_lock);
+    while (idle) {
+        struct heap *next = idle->next_idle;
+        idle_give(idle);
+        idle = next;
+    }
+    return segment_new(kind, bytes, align);
+}
+// ANCHOR_END: collect_all
 
 // ANCHOR: heap_get
 static struct heap *heap_get(void) {
@@ -307,6 +379,9 @@ static void after_fork_child(void) {
 }
 // ANCHOR_END: fork
 
+// The library is linked with `-z initfirst`, so this runs before all other libraries start. Then our fork handlers are the
+// first in line: `before_fork` runs after everybody else's, and `after_fork_child` before. Otherwise another library's
+// handler could allocate in the child while the lock is still closed, and wait forever.
 __attribute__((constructor)) static void start(void) {
     if (pthread_key_create(&at_thread_exit, heap_retire)) die("alloc: no room for a thread key\n");
     started = true;
@@ -325,10 +400,8 @@ void API(free)(void *p) {
     struct segment *s = segment_of(p);
     if (!s) die("alloc: free of an address that isn't ours\n");
     if (s->kind == HUGE) {
-        if (p != s->huge) die("alloc: free of the middle of a block\n");
-        int before = errno; // programs expect that free doesn't change it
-        segment_free(s);
-        errno = before;
+        if (p != s->huge) die(s->huge ? "alloc: free of the middle of a block\n" : "alloc: block freed twice\n");
+        free_huge(s);
         return;
     }
     struct page *page = find_page(s, p);
@@ -350,7 +423,8 @@ void *API(calloc)(size_t count, size_t size) {
         return NULL;
     }
     void *p = API(malloc)(total);
-    if (p && total <= MEDIUM_MAX) memset(p, 0, total); // larger ones are new from Linux, and zero already
+    // A large block that's new from Linux is zero already.
+    if (p && (total <= MEDIUM_MAX || segment_of(p)->used_before)) memset(p, 0, total);
     return p;
 }
 
@@ -403,6 +477,12 @@ void *API(memalign)(size_t align, size_t size) {
 // ANCHOR_END: memalign
 
 void *API(aligned_alloc)(size_t align, size_t size) { return API(memalign)(align, size); }
+
+void *API(valloc)(size_t size) { return API(memalign)(4096, size); }
+void *API(pvalloc)(size_t size) {
+    // too large to round up: memalign says no to that as well
+    return API(memalign)(4096, size > SIZE_MAX - 4095 ? size : (size + 4095) & ~4095UL);
+}
 
 int API(posix_memalign)(void **out, size_t align, size_t size) {
     if (align % sizeof(void *)) return EINVAL;

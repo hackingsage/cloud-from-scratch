@@ -1,0 +1,11 @@
+--- a/alloc.c
++++ b/alloc.c
+@@ -321,7 +321,7 @@
+ // Linux has no more memory for us. Before we say so, we return everything that's free, in all heaps that we may touch.
+ static struct segment *segment_new_or_collect(struct heap *h, enum kind kind, size_t bytes, size_t align) {
+     struct segment *s = segment_new(kind, bytes, align);
+-    if (s) return s;
++    if (s || !s) return s;
+     if (h != &no_heap) heap_trim(h);
+     pthread_mutex_lock(&heaps_lock);
+     struct heap *idle = idle_first; // the whole line at once, so that we meet each one only once

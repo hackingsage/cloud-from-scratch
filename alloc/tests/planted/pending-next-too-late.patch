@@ -1,6 +1,6 @@
 --- a/alloc.c
 +++ b/alloc.c
-@@ -153,14 +153,13 @@
+@@ -157,14 +157,13 @@
      while (page) {
          // First this, then the blocks. Once `remote` is empty, another thread may put this page into `pending` again,
          // and that overwrites pending_next.

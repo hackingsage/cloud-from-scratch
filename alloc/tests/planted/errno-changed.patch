@@ -1,0 +1,11 @@
+--- a/segment.c
++++ b/segment.c
+@@ -69,7 +69,7 @@
+         munmap(s, s->mapped);
+     }
+     atomic_fetch_sub(&unmapping, 1);
+-    errno = before;
++    (void)before;
+ }
+ 
+ // The child has none of the threads that were unmapping something, so it must not wait for them.

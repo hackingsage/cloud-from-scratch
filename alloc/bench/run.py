@@ -57,7 +57,7 @@ with result.open("w") as out:
     say("#", output("rpm", "-q", "glibc", "jemalloc", "sqlite").replace("\n", ", ") + ", mimalloc",
         output("git", "-C", str(Path.home() / "cloud-build/mimalloc"), "describe", "--tags"), "from source")
     say(f"# {rounds} rounds of {seconds} s; load before: {os.getloadavg()[0]:.2f}")
-    tests = [(mode, threads) for mode in ("small", "mixed", "remote") for threads in (1, 4, 16)] + [("sqlite", 1)]
+    tests = [(mode, threads) for mode in ("small", "mixed", "large", "remote") for threads in (1, 4, 16)] + [("sqlite", 1)]
     numbers: dict[tuple, list[tuple[float, float]]] = {}
     say("# round test threads allocator result KiB   (result: pairs of malloc and free per second; sqlite: seconds)")
     for number in range(1, rounds + 1):

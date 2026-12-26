@@ -4,13 +4,6 @@
 #include <unistd.h>
 #include "internal.h"
 
-static bool wanted;
-
-__attribute__((constructor)) static void start(void) {
-    const char *value = getenv("ALLOC_STATS");
-    wanted = value && !strcmp(value, "1");
-}
-
 static char *put(char *at, const char *text) {
     size_t n = strlen(text);
     memcpy(at, text, n);
@@ -27,7 +20,9 @@ static char *put_kib(char *at, size_t bytes) { // no printf: it could allocate w
 }
 
 __attribute__((destructor)) static void finish(void) {
-    if (!wanted) return;
+    // Not in a constructor: this library starts before the C library knows the environment.
+    const char *value = getenv("ALLOC_STATS");
+    if (!value || strcmp(value, "1")) return;
     struct totals t = segments_count();
     char line[256], *at = line;
     at = put_kib(put(at, "alloc: peak "), t.peak);

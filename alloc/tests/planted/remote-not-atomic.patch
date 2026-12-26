@@ -1,6 +1,6 @@
 --- a/alloc.c
 +++ b/alloc.c
-@@ -133,7 +133,8 @@
+@@ -137,7 +137,8 @@
      do {
          if (first == b) die("alloc: block freed twice\n");
          b->next = first;

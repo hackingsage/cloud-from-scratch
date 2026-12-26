@@ -1,0 +1,11 @@
+--- a/alloc.c
++++ b/alloc.c
+@@ -413,7 +413,7 @@
+     }
+     void *p = API(malloc)(total);
+     // A large block that's new from Linux is zero already.
+-    if (p && (total <= MEDIUM_MAX || segment_of(p)->used_before)) memset(p, 0, total);
++    if (p && total <= MEDIUM_MAX) memset(p, 0, total);
+     return p;
+ }
+ 

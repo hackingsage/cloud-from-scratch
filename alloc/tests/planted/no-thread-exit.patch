@@ -1,6 +1,6 @@
 --- a/alloc.c
 +++ b/alloc.c
-@@ -289,7 +289,7 @@
+@@ -350,7 +350,7 @@
  
  // Runs when a thread ends. If another library's cleanup allocates after this, the thread gets a heap again, and
  // this runs again.
@@ -9,9 +9,9 @@
      my_heap = &no_heap;
      idle_give(h);
  }
-@@ -308,7 +308,7 @@
- // ANCHOR_END: fork
- 
+@@ -372,7 +372,7 @@
+ // first in line: `before_fork` runs after everybody else's, and `after_fork_child` before. Otherwise another library's
+ // handler could allocate in the child while the lock is still closed, and wait forever.
  __attribute__((constructor)) static void start(void) {
 -    if (pthread_key_create(&at_thread_exit, heap_retire)) die("alloc: no room for a thread key\n");
 +    if (pthread_key_create(&at_thread_exit, NULL)) die("alloc: no room for a thread key\n");

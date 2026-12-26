@@ -18,4 +18,6 @@ EXPORT void *API(reallocarray)(void *old, size_t count, size_t size);
 EXPORT void *API(aligned_alloc)(size_t align, size_t size);
 EXPORT int API(posix_memalign)(void **out, size_t align, size_t size);
 EXPORT void *API(memalign)(size_t align, size_t size);
+EXPORT void *API(valloc)(size_t size);
+EXPORT void *API(pvalloc)(size_t size);
 EXPORT size_t API(malloc_usable_size)(void *p);

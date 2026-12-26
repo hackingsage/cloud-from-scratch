@@ -8,6 +8,9 @@
 #define SEGMENT_SIZE (4UL << 20) // mapped from Linux at once, and aligned to its own size
 #define SMALL_MAX (8UL << 10)    // blocks up to here live in pages of 64 KiB
 #define MEDIUM_MAX (64UL << 10)  // blocks up to here live in pages of 512 KiB; larger ones get their own segment
+#define SPARES 16                 // freed large blocks that a thread keeps,
+#define SPARE_BYTES (16UL << 20)  // together at most this much,
+#define SPARE_MAX SEGMENT_SIZE    // and none that's larger than this
 #define ALIGN_MAX (2UL << 20)
 #define CLASSES 80
 
@@ -41,7 +44,8 @@ struct segment {
     enum kind kind;
     uint8_t shift;       // a page has 1 << shift bytes
     size_t mapped;       // bytes, for munmap
-    char *huge;          // the one block of a HUGE segment
+    char *huge;          // the one block of a HUGE segment. NULL while it waits in heap->spare
+    bool used_before;    // not all zeros any more
     uint64_t all, unused; // one bit for each page
     struct heap *heap;
     struct segment *next, *prev; // segments of the same kind with unused pages
@@ -56,6 +60,9 @@ struct heap {
     struct page *pages[CLASSES];
     struct segment *open[2];        // SMALL and MEDIUM segments that have unused pages
     _Atomic(struct page *) pending; // pages with blocks that other threads freed
+    struct segment *spare[SPARES];  // HUGE segments that were freed, for the next large block
+    size_t spare_bytes;
+    unsigned next_spare;
     struct heap *next_idle;
 };
 // ANCHOR_END: heap
@@ -74,8 +81,9 @@ static inline size_t class_size(unsigned c) {
 }
 // ANCHOR_END: classes
 
+size_t huge_offset(size_t align); // where the block of a HUGE segment starts
 struct segment *segment_new(enum kind kind, size_t bytes, size_t align); // NULL if Linux has no memory left
-void segment_free(struct segment *s);
+void segment_free(struct segment *s); // leaves errno alone
 struct segment *segment_of(const void *p); // NULL if the address isn't in one of our segments
 void segments_fork_child(void);
 

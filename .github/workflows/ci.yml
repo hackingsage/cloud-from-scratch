@@ -9,11 +9,11 @@ permissions:
 
 jobs:
   alloc:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04 # the name of Python's test package contains its version
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v5
-      - run: sudo apt-get update && sudo apt-get install -y gcc make sqlite3 python3 libpython3-testsuite podman
+      - run: sudo apt-get update && sudo apt-get install -y gcc make sqlite3 python3 libpython3.12-testsuite podman
       - run: make -C alloc all test
       - run: make -C alloc tsan
       - run: make -C alloc real

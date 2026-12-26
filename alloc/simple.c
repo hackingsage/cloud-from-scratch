@@ -136,6 +136,12 @@ void *API(memalign)(size_t align, size_t size) {
     return NULL;
 }
 void *API(aligned_alloc)(size_t align, size_t size) { return API(memalign)(align, size); }
+void *API(valloc)(size_t size) { return API(memalign)(4096, size); }
+void *API(pvalloc)(size_t size) {
+    // too large to round up: memalign says no to that as well
+    return API(memalign)(4096, size > SIZE_MAX - 4095 ? size : (size + 4095) & ~4095UL);
+}
+
 int API(posix_memalign)(void **out, size_t align, size_t size) {
     void *p = API(memalign)(align, size);
     if (!p) return ENOMEM;

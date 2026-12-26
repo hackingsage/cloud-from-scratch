@@ -1,0 +1,11 @@
+--- a/Makefile
++++ b/Makefile
+@@ -18,7 +18,7 @@
+ 	$(CC) $(CFLAGS) -shared -o $@ simple.c
+ 
+ $(OUT)/liballoc.so: $(REAL) api.h internal.h | $(OUT)
+-	$(CC) $(CFLAGS) -shared -Wl,-z,initfirst -o $@ $(REAL) # initfirst: see `start` in alloc.c
++	$(CC) $(CFLAGS) -shared -o $@ $(REAL) # initfirst: see `start` in alloc.c
+ 
+ $(OUT)/bench $(OUT)/holes: $(OUT)/%: bench/%.c | $(OUT)
+ 	$(CC) $(CFLAGS) -o $@ $<

@@ -21,7 +21,7 @@ On Fedora:
 sudo dnf install gcc make git gdb perf sqlite python3-test jemalloc
 ```
 
-On Ubuntu or Debian, the first four have the same names or nearly so (`gcc make git gdb`). Python's own tests, which `make real` uses, are in a package called `libpython3-testsuite`.
+On Ubuntu or Debian: `sudo apt install gcc make git gdb sqlite3 podman`. Python's own tests, which `make real` uses, are in a package with Python's version in its name, such as `libpython3.12-testsuite`.
 
 `make real` also starts an old Debian in a container, with Podman. Fedora Workstation has it already.
 

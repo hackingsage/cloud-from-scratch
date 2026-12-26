@@ -3,7 +3,7 @@
 Think of what happens when you rent a small server and start a program in a container on it. From the bottom up:
 
 ```mermaid
-flowchart TB
+flowchart BT
     VM["virtual machine (8)<br/>pretends to be a computer"] --> K["Linux"]
     K --> BOX["container runtime (6)<br/>pretends to be alone on it"]
     T["tracer (7)<br/>watches the kernel"] -.-> K

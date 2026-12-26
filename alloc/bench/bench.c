@@ -33,14 +33,18 @@ static inline void *get(size_t size) {
     return p;
 }
 
+enum mode { SMALL, MIXED, LARGE };
+
 // Everything stays in this thread: `alive` blocks, of which a random one is replaced each time.
-static uint64_t own_blocks(uint64_t seed, int alive, bool mixed) {
+static uint64_t own_blocks(uint64_t seed, int alive, enum mode mode) {
     void **mine = calloc(alive, sizeof *mine);
     uint64_t n = 0;
     while (!atomic_load_explicit(&stop, memory_order_relaxed))
-        for (int i = 0; i < 100; i++, n++) {
+        for (int i = 0; i < (mode == LARGE ? 1 : 100); i++, n++) {
             uint64_t r = next(&seed);
-            size_t size = mixed ? 16 + (r >> 20 & (31 << (r >> 40) % 11)) : 16 + (r >> 20) % 113; // up to 32 KiB, or 128
+            size_t size = mode == SMALL ? 16 + (r >> 20) % 113                       // up to 128 bytes
+                          : mode == MIXED ? 16 + (r >> 20 & (31 << (r >> 40) % 11))  // up to 32 KiB
+                                          : 65537 + (r >> 20) % (1000000 - 65536);   // 64 KiB to 1 MB
             void **slot = &mine[(uint32_t)r % alive];
             free(*slot);
             *slot = get(size);
@@ -73,15 +77,16 @@ static void *run(void *number) {
     int me = (intptr_t)number;
     uint64_t seed = 88172645463325252 + me * 7919;
     pthread_barrier_wait(&start);
-    if (!strcmp(mode, "small")) pairs[me] = own_blocks(seed, 1000, false);
-    else if (!strcmp(mode, "mixed")) pairs[me] = own_blocks(seed, 10000, true);
+    if (!strcmp(mode, "small")) pairs[me] = own_blocks(seed, 1000, SMALL);
+    else if (!strcmp(mode, "mixed")) pairs[me] = own_blocks(seed, 10000, MIXED);
+    else if (!strcmp(mode, "large")) pairs[me] = own_blocks(seed, 20, LARGE);
     else pairs[me] = remote_blocks(seed, me);
     return NULL;
 }
 
 int main(int argc, char **argv) {
-    if (argc != 4 || (threads = atoi(argv[2])) < 1 || threads > MAX_THREADS || !strstr("small mixed remote", argv[1])) {
-        fprintf(stderr, "usage: bench small|mixed|remote THREADS SECONDS\n");
+    if (argc != 4 || (threads = atoi(argv[2])) < 1 || threads > MAX_THREADS || !strstr("small mixed large remote", argv[1])) {
+        fprintf(stderr, "usage: bench small|mixed|large|remote THREADS SECONDS\n");
         return 2;
     }
     mode = argv[1];

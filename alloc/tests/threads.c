@@ -1,8 +1,10 @@
 // Many threads. SCALE=10 in the environment does a tenth of the work, for ThreadSanitizer.
 #include <pthread.h>
 #include <sched.h>
+#include <semaphore.h>
 #include <signal.h>
 #include <stdatomic.h>
+#include <sys/resource.h>
 #include <sys/wait.h>
 #include <time.h>
 #include <unistd.h>
@@ -136,6 +138,60 @@ static void test_burst_then_alone(void) {
     CHECK(scale > 1 || now - most < 16 << 10, "%ld KiB at most with the workers, %ld later", most, now);
 }
 
+// ---- Everything is free again, but in other threads' heaps ----
+
+enum { FULL = 800000, WORKERS = 4 };
+static void *full[WORKERS][FULL / WORKERS];
+static size_t filled[WORKERS];
+static sem_t go;
+
+static void fill(int part) {
+    size_t n = 0;
+    while (n < FULL / WORKERS && (full[part][n] = a_malloc(1000))) n++;
+    filled[part] = n;
+}
+static void empty(void) {
+    for (int part = 0; part < WORKERS; part++)
+        for (size_t i = 0; i < filled[part]; i++) a_free(full[part][i]);
+}
+static void *fill_later(void *part) {
+    sem_wait(&go);
+    fill((long)part);
+    return NULL;
+}
+static void *empty_later(void *unused) {
+    (void)unused;
+    sem_wait(&go);
+    empty();
+    return NULL;
+}
+
+static void test_usable_again(void) {
+    if (scale > 1) return; // ThreadSanitizer needs more addresses than this test allows
+    for (int workers_fill = 0; workers_fill < 2; workers_fill++) {
+        pthread_t t[WORKERS]; // started before memory is short, because a thread needs some too
+        int count = workers_fill ? WORKERS : 1;
+        for (long i = 0; i < count; i++) CHECK(pthread_create(&t[i], NULL, workers_fill ? fill_later : empty_later, (void *)i) == 0);
+        struct rlimit old, low;
+        getrlimit(RLIMIT_AS, &old);
+        low = old;
+        low.rlim_cur = (memory_kib("VmSize") << 10) + (400L << 20);
+        CHECK(setrlimit(RLIMIT_AS, &low) == 0);
+        if (!workers_fill)
+            for (int part = 0; part < WORKERS; part++) fill(part);
+        for (int i = 0; i < count; i++) sem_post(&go);
+        for (int i = 0; i < count; i++) pthread_join(t[i], NULL);
+        if (workers_fill) {
+            CHECK(a_malloc(300 << 20) == NULL, "the test must really fill the memory");
+            empty();
+        }
+        void *p = a_malloc(300 << 20);
+        CHECK(p, "all blocks are free, workers filled: %d", workers_fill);
+        a_free(p);
+        setrlimit(RLIMIT_AS, &old);
+    }
+}
+
 // ---- Another library's cleanup allocates after ours has run ----
 
 static pthread_key_t late_key;
@@ -230,6 +286,7 @@ static const struct test tests[] = {
     {"pass_around", test_pass_around},
     {"burst_then_alone", test_burst_then_alone},
     {"fork_busy", test_fork_busy},
+    {"usable_again", test_usable_again},
 };
 
 int main(int argc, char **argv) {

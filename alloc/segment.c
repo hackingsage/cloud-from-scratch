@@ -1,4 +1,5 @@
 // Segments: memory from Linux in pieces of 4 MiB, and a map that knows which addresses are ours.
+#include <errno.h>
 #include <sys/mman.h>
 #include "internal.h"
 
@@ -19,12 +20,14 @@ static _Atomic size_t mapped, peak, returned;
 static _Atomic int unmapping; // threads inside segment_free
 static _Atomic bool counting;
 
+size_t huge_offset(size_t align) { return (sizeof(struct segment) + align - 1) & ~(align - 1); }
+
 // ANCHOR: new
 // `bytes` and `align` are for the one block of a HUGE segment.
 struct segment *segment_new(enum kind kind, size_t bytes, size_t align) {
     size_t offset = 0, size = SEGMENT_SIZE;
     if (kind == HUGE) {
-        offset = (sizeof(struct segment) + align - 1) & ~(align - 1);
+        offset = huge_offset(align);
         size = (offset + bytes + 4095) & ~4095UL;
     }
     // mmap only aligns to 4 KiB. So we ask for 4 MiB too much, and give back what's before and after the aligned part.
@@ -56,6 +59,7 @@ struct segment *segment_new(enum kind kind, size_t bytes, size_t align) {
 // ANCHOR_END: new
 
 void segment_free(struct segment *s) {
+    int before = errno; // munmap can fail, and programs expect that free doesn't change errno
     atomic_fetch_add(&unmapping, 1);
     if (!atomic_load(&counting)) { // otherwise the program is ending, and segments_count may be reading this one
         uintptr_t number = (uintptr_t)s / SEGMENT_SIZE;
@@ -65,6 +69,7 @@ void segment_free(struct segment *s) {
         munmap(s, s->mapped);
     }
     atomic_fetch_sub(&unmapping, 1);
+    errno = before;
 }
 
 // The child has none of the threads that were unmapping something, so it must not wait for them.
@@ -82,7 +87,7 @@ struct totals segments_count(void) {
             continue;
         }
         if (s->kind == HUGE) {
-            t.in_blocks += s->mapped - (s->huge - (char *)s);
+            if (s->huge) t.in_blocks += s->mapped - (s->huge - (char *)s);
             continue;
         }
         for (unsigned i = 1; i < SEGMENT_SIZE >> s->shift; i++)
