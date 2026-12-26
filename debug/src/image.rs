@@ -174,13 +174,13 @@ impl Images {
 
     // ANCHOR: load
     pub fn load(p: &Process) -> Result<Images> {
-        let maps = std::fs::read_to_string(format!("/proc/{}/maps", p.pid))
+        let maps = std::fs::read_to_string(format!("/proc/{}/maps", p.alive()))
             .map_err(|e| Error(format!("can't see what's loaded: {e}")))?;
         // If somebody compiles the program again while it runs, Linux adds this to the name of the old file. That can
         // happen between any two of these lines.
         let undeleted = |name: &str| name.strip_suffix(" (deleted)").unwrap_or(name).to_string();
         let program = undeleted(
-            &std::fs::read_link(format!("/proc/{}/exe", p.pid)).unwrap_or_default().to_string_lossy(),
+            &std::fs::read_link(format!("/proc/{}/exe", p.alive())).unwrap_or_default().to_string_lossy(),
         );
         let mut list: Vec<Loaded> = Vec::new();
         let mut last = "";
@@ -213,7 +213,7 @@ impl Images {
                 })
             } else if undeleted(name) == program {
                 // This link still leads to the right file if somebody has compiled the program again.
-                Image::open(Path::new(&format!("/proc/{}/exe", p.pid)), Path::new(&program))
+                Image::open(Path::new(&format!("/proc/{}/exe", p.alive())), Path::new(&program))
             } else if name.starts_with('/')
                 && std::fs::metadata(name).is_ok_and(|m| m.ino().to_string() == inode)
             {

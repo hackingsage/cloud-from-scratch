@@ -6,7 +6,7 @@ use crate::image::{Image, Images};
 use crate::place::{self, Place};
 use crate::process::{Event, Process, Tid};
 use crate::unwind::{self, Frame};
-use crate::values::{Value, Values, Where};
+use crate::values::{self, Value, Values, Where};
 use iced_x86::{Decoder, DecoderOptions, FlowControl, Instruction, Mnemonic};
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
@@ -19,6 +19,8 @@ pub struct Point {
     pub addrs: Vec<u64>,
     /// Where that is, in words.
     pub text: String,
+    /// An address means something in this file only: its path, and the address as the file knows it.
+    anchor: Option<(PathBuf, u64)>,
 }
 
 /// One level of "where are we": an inlined function has several of these at the same address.
@@ -91,11 +93,7 @@ pub enum Stop {
     Done,
     Interrupted,
     /// Somebody wrote to a watched variable: its name, the old value and the new one.
-    Changed {
-        name: String,
-        old: String,
-        new: String,
-    },
+    Changed(Vec<(String, String, String)>),
     /// The function with this watched variable has returned.
     OutOfScope(String),
     Exited(i32),
@@ -117,6 +115,8 @@ pub struct Debugger {
     pub watches: Vec<Watch>,
     next_number: usize,
     target: Option<Target>,
+    /// How many programs this process has been. What we hid in an old one is gone.
+    generation: usize,
 }
 
 const AT_ENTRY: u64 = 9;
@@ -128,6 +128,8 @@ struct Target {
     addr: u64,
     /// The stack must be higher than this. Otherwise it's a deeper call of the same function that passes by.
     above: u64,
+    /// The thread is only finishing a signal handler, and comes back to where it was. No breakpoint counts there.
+    back: bool,
 }
 
 impl Debugger {
@@ -150,6 +152,7 @@ impl Debugger {
             watches: Vec::new(),
             next_number: 1,
             target: None,
+            generation: 0,
         }
     }
 
@@ -183,12 +186,14 @@ impl Debugger {
         }
         Image::open(&self.program, &self.program)?; // a clear message, if it isn't a program that we can debug
         self.process = Some(Process::start(&self.program, &self.args, &self.env, self.quiet)?);
-        self.begin()
+        self.begin(false)
     }
 
     /// The process has just become a new program.
     // ANCHOR: begin
-    fn begin(&mut self) -> Result<()> {
+    fn begin(&mut self, became: bool) -> Result<()> {
+        self.generation += 1;
+        self.target = None;
         self.current = self.process()?.pid;
         if !self.watches.is_empty() {
             println!("nothing is watched any more: the addresses meant something in the old program only");
@@ -219,7 +224,7 @@ impl Debugger {
         }
         p.remove_breakpoint(entry)?;
         self.images = Images::load(self.process()?)?;
-        self.set_points();
+        self.set_points(became);
         Ok(())
     }
     // ANCHOR_END: begin
@@ -341,7 +346,7 @@ impl Debugger {
     // ANCHOR_END: spots
 
     pub fn values(&self) -> Result<Values<'_>> {
-        Ok(Values { process: self.process()?, images: &self.images })
+        Ok(Values { process: self.process()?, images: &self.images, budget: values::MOST_VALUES.into() })
     }
 
     /// The line of the backtrace that the user looks at.
@@ -379,6 +384,17 @@ impl Debugger {
         if !self.running() && self.images.list.is_empty() {
             self.images = Images::of_file(&self.program)?;
         }
+        // "Line 5" means the file where the program stands *now*.
+        let place = match place {
+            Place::Line(None, line) => Place::Line(self.current_file(), line),
+            place => place,
+        };
+        let anchor = match place {
+            Place::Address(a) if self.running() => {
+                self.images.find(a).map(|(l, at)| (l.image.path.clone(), at))
+            }
+            _ => None,
+        };
         let (addrs, text) = self.resolve(&place);
         if addrs.is_empty() && self.running() {
             fail!("there's no {place} with code in this program");
@@ -399,7 +415,7 @@ impl Debugger {
                 }
             }
         }
-        self.points.push(Point { number: self.next_number, place, addrs, text });
+        self.points.push(Point { number: self.next_number, place, addrs, text, anchor });
         self.next_number += 1;
         Ok(&self.points[self.points.len() - 1])
     }
@@ -411,7 +427,7 @@ impl Debugger {
         let view = self.view()?;
         let values = self.values()?;
         let value = values.select(Some(&view), &place::Path::parse(text)?)?;
-        let size = self.images.size(value.ty);
+        let Some(size) = self.images.size(value.ty) else { fail!("nothing says how large it is") };
         let addr = match &value.at {
             Where::Memory(addr) if value.bits.is_none() => *addr,
             Where::Memory(_) => fail!("a bit field can't be watched, only whole bytes"),
@@ -435,7 +451,12 @@ impl Debugger {
             .is_some_and(|sp| addr >= sp.saturating_sub(128));
         let owner = frames.iter().position(|f| f.cfa.is_some_and(|cfa| addr < cfa)).filter(|_| on_stack);
         let until = owner.and_then(|i| {
-            Some(Target { tid, addr: frames.get(i + 1)?.pc, above: frames[i].cfa?.wrapping_sub(8) })
+            Some(Target {
+                tid,
+                addr: frames.get(i + 1)?.pc,
+                above: frames[i].cfa?.wrapping_sub(8),
+                back: false,
+            })
         });
 
         let p = self.process_mut()?;
@@ -506,15 +527,29 @@ impl Debugger {
     }
 
     /// Sets all breakpoints in a program that has just begun.
-    fn set_points(&mut self) {
+    fn set_points(&mut self, became: bool) {
         let mut points = std::mem::take(&mut self.points);
         for point in &mut points {
-            (point.addrs, point.text) = self.resolve(&point.place);
+            let number = point.number;
+            if let Place::Address(addr) = point.place {
+                // A name can be looked up again. An address in another program is just a number, and an `int3` there
+                // would destroy whatever it hits.
+                let again = |(path, at): &(PathBuf, u64)| {
+                    self.images.list.iter().find(|l| l.image.path == *path).map(|l| at.wrapping_add(l.bias))
+                };
+                let here = if became { None } else { point.anchor.as_ref().map_or(Some(addr), again) };
+                point.addrs = here.into_iter().collect();
+                if became {
+                    println!("breakpoint {number} is off: {} meant a place in the old program", point.place);
+                }
+            } else {
+                (point.addrs, point.text) = self.resolve(&point.place);
+            }
             if let Some(p) = &mut self.process {
                 point.addrs.retain(|&addr| p.set_breakpoint(addr).is_ok());
             }
-            if point.addrs.is_empty() {
-                println!("breakpoint {}: there's no {} with code in this program", point.number, point.place);
+            if point.addrs.is_empty() && !became {
+                println!("breakpoint {number}: there's no {} with code in this program", point.place);
             }
         }
         self.points = points;
@@ -558,6 +593,20 @@ impl Debugger {
     pub fn step_instruction(&mut self) -> Result<Stop> {
         let tid = self.current;
         self.selected = 0;
+        // Perhaps this thread has something to tell that the user hasn't heard yet, because another one was first.
+        match self.process_mut()?.take_event(tid) {
+            Some(Event::Breakpoint(addr)) => {
+                if let Some(t) = self.process_mut()?.threads.get_mut(&tid) {
+                    t.reported = Some(addr); // the user is looking at it right now
+                }
+            }
+            Some(event) => {
+                if let Some(stop) = self.judge(tid, event)? {
+                    return Ok(stop);
+                }
+            }
+            None => {}
+        }
         let p = self.process_mut()?;
         let here = p.regs(tid)?.rip;
         let deliver = p.threads.get(&tid).is_some_and(|t| t.reported != Some(here));
@@ -599,15 +648,41 @@ impl Debugger {
 
     /// Runs until this thread arrives there. `None` means that it did, and nothing else happened.
     fn run_to(&mut self, tid: Tid, addr: u64, above: u64) -> Result<Option<Stop>> {
-        self.process_mut()?.set_breakpoint(addr)?;
-        self.target = Some(Target { tid, addr, above });
+        self.run_to_target(Target { tid, addr, above, back: false })
+    }
+
+    fn run_to_target(&mut self, target: Target) -> Result<Option<Stop>> {
+        self.process_mut()?.set_breakpoint(target.addr)?;
+        self.target = Some(target);
+        let generation = self.generation;
         let stop = self.go();
         self.target = None;
-        if let Some(p) = &mut self.process {
-            p.remove_breakpoint(addr)?;
+        if let Some(p) = self.process.as_mut().filter(|_| self.generation == generation) {
+            p.remove_breakpoint(target.addr)?; // in another program, the address may belong to somebody else
         }
         Ok(Some(stop?).filter(|s| *s != Stop::Done))
     }
+
+    /// Before the next step of a line: lets the thread deal with its signals, until it's back where it stands now.
+    // ANCHOR: run_handlers
+    fn run_handlers(&mut self, tid: Tid) -> Result<Option<Stop>> {
+        while self.process()?.has_signals(tid) {
+            let regs = self.process()?.regs(tid)?;
+            let hit = self.process()?.threads.get(&tid).and_then(|t| t.reported);
+            if let Some(t) = self.process_mut()?.threads.get_mut(&tid) {
+                t.reported = None; // or `go` would step over this place first
+            }
+            let target = Target { tid, addr: regs.rip, above: regs.rsp.wrapping_sub(1), back: true };
+            if let Some(stop) = self.run_to_target(target)? {
+                return Ok(Some(stop));
+            }
+            if let Some(t) = self.process_mut()?.threads.get_mut(&tid) {
+                t.reported = hit;
+            }
+        }
+        Ok(None)
+    }
+    // ANCHOR_END: run_handlers
 
     /// To the caller of the newest frame.
     fn run_out(&mut self, tid: Tid) -> Result<Stop> {
@@ -644,6 +719,9 @@ impl Debugger {
         loop {
             // shortcut: the other threads stand still meanwhile, so a loop that waits for one of them within a single
             // line never ends. Ctrl+C stops it
+            if let Some(stop) = self.run_handlers(tid)? {
+                return Ok(stop);
+            }
             let before = self.instruction(tid)?;
             match self.step_instruction()? {
                 Stop::Done => {}
@@ -741,14 +819,31 @@ impl Debugger {
     fn judge(&mut self, tid: Tid, event: Event) -> Result<Option<Stop>> {
         let stop = match event {
             Event::Step | Event::ThreadExited => return Ok(None),
-            Event::Watch(slot) => {
-                let Some(i) = self.watches.iter().position(|w| w.slot == slot) else { return Ok(None) };
-                let Some((old, new)) = self.look_again(i) else { return Ok(None) }; // written, but the same as before
-                Stop::Changed { name: self.watches[i].text.clone(), old, new }
+            Event::Watch(slots) => {
+                let mut changes = Vec::new();
+                for slot in slots {
+                    let Some(i) = self.watches.iter().position(|w| w.slot == slot) else { continue };
+                    if let Some((old, new)) = self.look_again(i) {
+                        changes.push((self.watches[i].text.clone(), old, new));
+                    }
+                }
+                if changes.is_empty() {
+                    return Ok(None); // written, but the same as before
+                }
+                Stop::Changed(changes)
             }
             Event::Breakpoint(addr) => {
                 let numbers: Vec<usize> =
                     self.points.iter().filter(|p| p.addrs.contains(&addr)).map(|p| p.number).collect();
+                let hit = |t: Target| {
+                    t.tid == tid
+                        && t.addr == addr
+                        && self.process().and_then(|p| p.regs(tid)).is_ok_and(|r| r.rsp > t.above)
+                };
+                if self.target.is_some_and(|t| t.back && hit(t)) {
+                    self.current = tid;
+                    return Ok(Some(Stop::Done));
+                }
                 let returned = |w: &Watch| {
                     w.until.is_some_and(|t| {
                         t.tid == tid
@@ -761,11 +856,6 @@ impl Debugger {
                     self.current = tid;
                     return Ok(Some(Stop::OutOfScope(name)));
                 }
-                let hit = |t: Target| {
-                    t.tid == tid
-                        && t.addr == addr
-                        && self.process().and_then(|p| p.regs(tid)).is_ok_and(|r| r.rsp > t.above)
-                };
                 if numbers.is_empty() && self.target.is_some_and(hit) {
                     self.current = tid;
                     return Ok(Some(Stop::Done));
@@ -796,7 +886,7 @@ impl Debugger {
                         .unwrap_or_default()
                         .display()
                 );
-                self.begin()?;
+                self.begin(true)?;
                 return Ok(None);
             }
             Event::Exited(code) => {

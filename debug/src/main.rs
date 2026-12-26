@@ -2,7 +2,7 @@ use debug::command::Session;
 use debug::debugger::Debugger;
 use debug::process::{catch_ctrl_c, forget_ctrl_c};
 use std::ffi::OsString;
-use std::io::{IsTerminal, Write};
+use std::io::{BufRead, IsTerminal, Write};
 use std::process::ExitCode;
 
 const USAGE: &str = "usage: debug [-e NAME=VALUE]... PROGRAM [ARGUMENTS]...\n       debug -p PID";
@@ -43,20 +43,20 @@ fn main() -> ExitCode {
     catch_ctrl_c();
     let mut session = Session::new(debugger);
     session.greet();
-    let mut line = String::new();
+    let mut line = Vec::new();
     loop {
         if terminal {
             print!("> ");
             let _ = std::io::stdout().flush();
         }
         line.clear();
-        match std::io::stdin().read_line(&mut line) {
+        match std::io::stdin().lock().read_until(b'\n', &mut line) {
             Ok(0) => break,
             Ok(_) => {}
             Err(_) => break,
         }
         forget_ctrl_c();
-        match session.execute(line.trim()) {
+        match session.execute(String::from_utf8_lossy(&line).trim()) {
             Ok(true) => {}
             Ok(false) => break,
             Err(e) => eprintln!("error: {e}"),

@@ -8,7 +8,7 @@ use crate::image::{Images, Loaded, Reader};
 use crate::lines::{Die, attribute, name_of};
 use crate::place::{Path, Step};
 use crate::process::Process;
-use crate::types::{Kind, TypeRef};
+use crate::types::{Format, Kind, TypeRef};
 use gimli::{AttributeValue, Location, Piece};
 
 /// Where a value is.
@@ -37,7 +37,11 @@ pub struct Variable {
 pub struct Values<'a> {
     pub process: &'a Process,
     pub images: &'a Images,
+    /// How many more single values this command may print. A limit for each array isn't enough: they can be nested.
+    pub budget: std::cell::Cell<u32>,
 }
+
+pub const MOST_VALUES: u32 = 5000;
 
 const MOST_ELEMENTS: u64 = 200;
 const MOST_TEXT: u64 = 200;
@@ -144,7 +148,7 @@ impl Values<'_> {
         let loaded = &self.images.list[image];
         let units = &loaded.image.units;
         let ty = self.images.type_of(image, unit, die);
-        let size = self.images.size(ty);
+        let size = self.images.size(ty).unwrap_or(0);
         let gone = |why: &str| Value { ty, at: Where::Gone(why.into()), bits: None };
         if let Some((_, constant)) = attribute(units, unit, die, gimli::DW_AT_const_value) {
             // The compiler found out that it always has this value, and never stores it.
@@ -269,14 +273,14 @@ impl Values<'_> {
                     if count.is_some_and(|c| *i >= c) {
                         fail!("[{i}] is behind the end: there are {} elements", count.unwrap_or(0));
                     }
-                    let size = self.images.size(Some(element));
-                    part(&v, Some(element), i.saturating_mul(size), size)
+                    let size = self.element_size(Some(element))?;
+                    part(&v, Some(element), i.saturating_mul(size), Some(size))
                 }
                 (Step::Index(i), Kind::Pointer(target)) => {
                     let base = self.pointer(&v)?;
                     Value {
                         ty: target,
-                        at: Where::Memory(base.wrapping_add(i.wrapping_mul(self.images.size(target)))),
+                        at: Where::Memory(base.wrapping_add(i.wrapping_mul(self.element_size(target)?))),
                         bits: None,
                     }
                 }
@@ -317,6 +321,12 @@ impl Values<'_> {
         None
     }
 
+    fn element_size(&self, t: Option<TypeRef>) -> Result<u64> {
+        self.images
+            .size(t)
+            .ok_or_else(|| Error("nothing says how large one element is, so I can't find this one".into()))
+    }
+
     fn pointer(&self, v: &Value) -> Result<u64> {
         let to = self.number(v, 8)? as u64;
         if to == 0 {
@@ -345,8 +355,9 @@ impl Values<'_> {
     }
 
     fn number(&self, v: &Value, size: u64) -> Result<u128> {
-        let (first, count) = v.bits.unwrap_or((0, size * 8));
-        let bytes = self.bytes(v, if v.bits.is_some() { (first + count).div_ceil(8) } else { size })?;
+        let (first, count) = v.bits.unwrap_or((0, size.saturating_mul(8)));
+        let bytes =
+            self.bytes(v, if v.bits.is_some() { first.saturating_add(count).div_ceil(8) } else { size })?;
         let all = bytes.iter().take(16).rev().fold(0u128, |n, &b| n << 8 | b as u128) >> first;
         Ok(if count < 128 { all & ((1 << count) - 1) } else { all })
     }
@@ -368,8 +379,13 @@ impl Values<'_> {
     }
 
     fn try_show(&self, v: &Value, level: usize) -> Result<String> {
+        let left = self.budget.get();
+        if left == 0 {
+            return Ok("...".into());
+        }
+        self.budget.set(left - 1);
         let signed = |raw: u128, size: u64| {
-            let bits = v.bits.map_or(size * 8, |(_, n)| n).clamp(1, 128) as u32;
+            let bits = v.bits.map_or(size.saturating_mul(8), |(_, n)| n).clamp(1, 128) as u32;
             (raw << (128 - bits)) as i128 >> (128 - bits)
         };
         Ok(match self.images.kind(v.ty) {
@@ -385,7 +401,7 @@ impl Values<'_> {
                 1 => "true".into(),
                 n => n.to_string(),
             },
-            Kind::Float { size } => float(&self.bytes(v, size)?),
+            Kind::Float { size, format } => float(&self.bytes(v, size)?, format),
             Kind::Pointer(target) => self.show_pointer(self.number(v, 8)? as u64, target),
             Kind::Enum { size, signed: is_signed, names } => {
                 let raw = self.number(v, size)?;
@@ -415,16 +431,21 @@ impl Values<'_> {
                 let Some(count) = count else { fail!("an array whose size I don't know") };
                 if let Kind::Character { size: 1, .. } = self.images.kind(Some(element)) {
                     return Ok(quoted(
-                        &self.bytes(&part(v, None, 0, count.min(MOST_TEXT)), count.min(MOST_TEXT))?,
+                        &self.bytes(&part(v, None, 0, Some(count.min(MOST_TEXT))), count.min(MOST_TEXT))?,
                         count > MOST_TEXT,
                     ));
                 }
-                let size = self.images.size(Some(element));
-                let mut all: Vec<String> = (0..count.min(MOST_ELEMENTS))
-                    .map(|i| self.show_below(&part(v, Some(element), i * size, size), level + 1))
-                    .collect();
-                if count > MOST_ELEMENTS {
-                    all.push(format!("... {} more", count - MOST_ELEMENTS));
+                let size = self.element_size(Some(element))?;
+                let mut all: Vec<String> = Vec::new();
+                for i in 0..count.min(MOST_ELEMENTS) {
+                    if self.budget.get() == 0 {
+                        break;
+                    }
+                    let one = part(v, Some(element), i.wrapping_mul(size), Some(size));
+                    all.push(self.show_below(&one, level + 1));
+                }
+                if count > all.len() as u64 {
+                    all.push(format!("... {} more", count - all.len() as u64));
                 }
                 format!("[{}]", all.join(", "))
             }
@@ -478,15 +499,16 @@ fn covers(loaded: &Loaded, unit: usize, die: &Die, at: u64) -> bool {
 }
 
 /// A piece of a larger value.
-fn part(v: &Value, ty: Option<TypeRef>, offset: u64, size: u64) -> Value {
-    let at = match &v.at {
-        Where::Memory(addr) => Where::Memory(addr.wrapping_add(offset)),
-        Where::Bytes(b) => {
-            let from = (offset as usize).min(b.len());
-            let to = from.saturating_add(size as usize).min(b.len());
+fn part(v: &Value, ty: Option<TypeRef>, offset: u64, size: Option<u64>) -> Value {
+    let at = match (&v.at, size) {
+        (Where::Memory(addr), _) => Where::Memory(addr.wrapping_add(offset)),
+        (Where::Bytes(b), Some(size)) => {
+            let from = usize::try_from(offset).unwrap_or(usize::MAX).min(b.len());
+            let to = from.saturating_add(usize::try_from(size).unwrap_or(usize::MAX)).min(b.len());
             Where::Bytes(b[from..to].to_vec())
         }
-        gone => gone.clone(),
+        (Where::Bytes(_), None) => Where::Gone("of an unknown size".into()),
+        (gone, _) => gone.clone(),
     };
     Value { ty, at, bits: None }
 }
@@ -554,7 +576,7 @@ fn show_enum(n: i128, names: &[(i128, String)]) -> String {
     format!("({})", parts.join(" | "))
 }
 
-fn float(bytes: &[u8]) -> String {
+fn float(bytes: &[u8], format: Format) -> String {
     fn show<T: std::fmt::Display + std::fmt::LowerExp>(value: T, size: f64) -> String {
         if size == 0.0 || !size.is_finite() || (1e-5..1e16).contains(&size.abs()) {
             format!("{value}")
@@ -570,19 +592,33 @@ fn float(bytes: &[u8]) -> String {
         let f = f64::from_le_bytes(b);
         return show(f, f);
     }
-    if bytes.len() < 10 {
-        return "<a size of number that I don't know>".into();
+    let Ok(b) = <[u8; 16]>::try_from(bytes) else { return "<a size of number that I don't know>".into() };
+    let all = u128::from_le_bytes(b);
+    // Both have a sign, 15 bits of exponent, and digits. Only the x87 processor writes down the 1 in front of them.
+    let (top, digits, places) = match format {
+        Format::X87 => ((all >> 64) as u16, all & u64::MAX as u128, 63),
+        Format::Ieee => {
+            let top = (all >> 112) as u16;
+            (top, all & ((1 << 112) - 1) | ((top & 0x7fff != 0) as u128) << 112, 112)
+        }
+    };
+    let sign = if top >> 15 == 1 { "-" } else { "" };
+    let raw = (top & 0x7fff) as i32;
+    if raw == 0x7fff {
+        return if digits & ((1 << places) - 1) == 0 { format!("{sign}inf") } else { "NaN".into() };
     }
-    // `long double`: 64 bits of digits, 15 of exponent, and a sign.
-    let digits = bytes[..8].iter().rev().fold(0u64, |n, &b| n << 8 | b as u64);
-    let top = u16::from_le_bytes([bytes[8], bytes[9]]);
-    let exponent = (top & 0x7fff) as i32 - 16383 - 63;
-    let sign = if top >> 15 == 1 { -1.0 } else { 1.0 };
-    let f = sign * digits as f64 * 2f64.powi(exponent);
-    let exact = digits.trailing_zeros() >= 11 || digits == 0;
-    if top & 0x7fff == 0x7fff {
-        return if digits << 1 == 0 { show(sign * f64::INFINITY, f64::INFINITY) } else { "NaN".into() };
+    if digits == 0 {
+        return format!("{sign}0");
     }
-    // We calculate with fewer digits than it has. So say it, if some are missing.
-    format!("{}{}", if exact { "" } else { "about " }, show(f, f))
+    // The value is digits / 2^places * 2^power. Rust has no type that's large enough for all of these.
+    let power = raw.max(1) - 16383;
+    let zeros = digits.trailing_zeros() as i32;
+    if (-1022..=1023).contains(&power) {
+        let shift = power - places + zeros;
+        let f = (digits >> zeros) as f64 * 2f64.powi(shift / 2) * 2f64.powi(shift - shift / 2);
+        let exact = 128 - digits.leading_zeros() as i32 - zeros <= 53;
+        return format!("{}{sign}{}", if exact { "" } else { "about " }, show(f, f));
+    }
+    let log = (digits as f64).log10() + (power - places) as f64 * std::f64::consts::LOG10_2;
+    format!("about {sign}{:.3}e{}", 10f64.powf(log - log.floor()), log.floor())
 }

@@ -158,6 +158,90 @@ pub fn stops(out: &Output) -> Vec<String> {
     found
 }
 
+/// A debugger that we talk to step by step.
+pub struct Live {
+    child: Child,
+    input: Option<std::process::ChildStdin>,
+    lines: std::sync::mpsc::Receiver<String>,
+    pub seen: String,
+}
+
+impl Live {
+    pub fn new(mut command: Command) -> Live {
+        let mut child = command.stderr(Stdio::inherit()).spawn().unwrap();
+        let out = std::io::BufReader::new(child.stdout.take().unwrap());
+        let (send, lines) = std::sync::mpsc::channel();
+        std::thread::spawn(move || {
+            for line in std::io::BufRead::lines(out).map_while(Result::ok) {
+                if send.send(line).is_err() {
+                    break;
+                }
+            }
+        });
+        Live { input: child.stdin.take(), child, lines, seen: String::new() }
+    }
+
+    pub fn say(&mut self, commands: &str) {
+        writeln!(self.input.as_mut().unwrap(), "{commands}").unwrap();
+    }
+
+    /// The next line with this text.
+    #[track_caller]
+    pub fn hear(&mut self, text: &str) -> String {
+        loop {
+            match self.lines.recv_timeout(Duration::from_secs(10)) {
+                Ok(line) => {
+                    self.seen += &format!("{line}\n");
+                    if line.contains(text) {
+                        return line;
+                    }
+                }
+                Err(_) => {
+                    let _ = self.child.kill();
+                    panic!("no {text:?} in\n{}", self.seen);
+                }
+            }
+        }
+    }
+
+    pub fn id(&self) -> u32 {
+        self.child.id()
+    }
+
+    /// The process that's being debugged.
+    pub fn target(&mut self) -> i32 {
+        self.say("process");
+        loop {
+            // The greeting has this word, too.
+            if let Some(number) = self.hear("process ").strip_prefix("process ") {
+                return number.parse().unwrap();
+            }
+        }
+    }
+
+    pub fn end(mut self) {
+        drop(self.input.take());
+        let start = Instant::now();
+        while self.child.try_wait().unwrap().is_none() {
+            if start.elapsed() > Duration::from_secs(10) {
+                let _ = self.child.kill();
+                panic!("debug doesn't end\n{}", self.seen);
+            }
+            std::thread::sleep(Duration::from_millis(5));
+        }
+    }
+}
+
+/// A program that isn't started by the debugger. Whatever happens in the test, it doesn't stay behind.
+pub struct Target(pub Child);
+
+impl Drop for Target {
+    fn drop(&mut self) {
+        let _ = self.0.kill();
+        let _ = self.0.wait();
+    }
+}
+
 pub fn alive(pid: u32) -> bool {
     // A process that has ended, but that nobody has asked about yet, is in state Z.
     std::fs::read_to_string(format!("/proc/{pid}/stat"))

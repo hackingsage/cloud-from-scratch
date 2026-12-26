@@ -26,8 +26,8 @@ pub enum Event {
     Breakpoint(u64),
     /// The single step that we asked for is done.
     Step,
-    /// The processor saw a write to what this debug register watches.
-    Watch(usize),
+    /// The processor saw writes to what these debug registers watch.
+    Watch(Vec<usize>),
     /// The program is about to get this signal. It does get it when it goes on.
     Signal {
         number: c_int,
@@ -45,8 +45,10 @@ pub struct Thread {
     /// 1, 2, 3, ... in the order in which we met them.
     pub number: usize,
     running: bool,
-    /// The signal that it gets when it goes on.
-    deliver: c_int,
+    /// Signals that it still has to get, with everything that Linux said about them.
+    signals: VecDeque<(c_int, Option<libc::siginfo_t>)>,
+    /// It stands still because of a signal. Only then can it be given another one.
+    at_signal: bool,
     /// The breakpoint at this address was already reported for this thread, so it's stepped over and not hit again.
     pub reported: Option<u64>,
 }
@@ -75,25 +77,26 @@ pub struct Process {
     /// Address, original byte, and how many want it. See breakpoints.rs.
     pub(crate) patches: BTreeMap<u64, (u8, u32)>,
     pub(crate) watches: [Option<(u64, u8)>; 4],
-    /// Ctrl+C stopped it through us, and the terminal sends the program the same one. It mustn't get it.
+    /// We started it in our own terminal. So Ctrl+C reaches both of us, and it mustn't get its copy.
+    shares_terminal: bool,
     swallow_sigint: bool,
 }
 
 // ---- Ctrl+C ---------------------------------------------------------------------------------------------------------
 
 static INTERRUPTED: AtomicBool = AtomicBool::new(false);
-/// A thread that's running now, or 0.
-static RUNNING: AtomicI32 = AtomicI32::new(0);
+/// Threads that are running now. One isn't enough: it may end without a word. If there are more than these, some of them
+/// will live.
+static RUNNING: [AtomicI32; 64] = [const { AtomicI32::new(0) }; 64];
 
 extern "C" fn on_sigint(_: c_int) {
     INTERRUPTED.store(true, SeqCst);
-    let tid = RUNNING.load(SeqCst);
-    if tid != 0 {
-        // Here, and not after waitpid returns: the signal may come just before we start to wait.
-        let before = Errno::last_raw();
+    // Here, and not after waitpid returns: the signal may come just before we start to wait.
+    let before = Errno::last_raw();
+    for tid in RUNNING.iter().map(|t| t.load(SeqCst)).filter(|&t| t != 0) {
         unsafe { libc::ptrace(libc::PTRACE_INTERRUPT, tid, 0, 0) };
-        Errno::set_raw(before);
     }
+    Errno::set_raw(before);
 }
 
 /// From now on, Ctrl+C stops the program and not the debugger.
@@ -143,13 +146,22 @@ fn siginfo(tid: Tid) -> Option<libc::siginfo_t> {
 /// Has this thread run into something that it couldn't tell us yet?
 // ANCHOR: trap_waiting
 fn trap_waiting(tid: Tid) -> bool {
+    waiting_signals(tid).iter().any(|i| i.si_signo == libc::SIGTRAP)
+}
+
+fn waiting_signals(tid: Tid) -> Vec<libc::siginfo_t> {
     let mut list: [libc::siginfo_t; 32] = unsafe { std::mem::zeroed() };
     let which = libc::ptrace_peeksiginfo_args { off: 0, flags: 0, nr: list.len() as i32 };
-    let count = ptrace(libc::PTRACE_PEEKSIGINFO, tid, &which as *const _ as u64, list.as_mut_ptr() as u64)
-        .unwrap_or(0);
-    list.iter().take(count as usize).any(|i| i.si_signo == libc::SIGTRAP)
+    let count = ptrace(libc::PTRACE_PEEKSIGINFO, tid, &which as *const _ as u64, list.as_mut_ptr() as u64);
+    list[..(count.unwrap_or(0) as usize).min(list.len())].to_vec()
 }
 // ANCHOR_END: trap_waiting
+
+/// One that we sent ourselves, see `restart`. The program must never see it.
+fn is_carrier(info: &libc::siginfo_t) -> bool {
+    let from_us = || unsafe { info.si_pid() } == std::process::id() as pid_t;
+    info.si_signo == libc::SIGSTOP && info.si_code == libc::SI_TKILL && from_us()
+}
 
 fn open_mem(pid: Tid) -> Result<File> {
     File::options()
@@ -159,10 +171,16 @@ fn open_mem(pid: Tid) -> Result<File> {
         .map_err(|e| Error(format!("can't open the program's memory: {e}")))
 }
 
-/// The leader of a process can end before the others. It's a zombie then, and will never stop again.
-fn is_zombie(tid: Tid) -> bool {
-    std::fs::read_to_string(format!("/proc/{tid}/stat"))
-        .is_ok_and(|s| s.rsplit(')').next().is_some_and(|r| r.trim_start().starts_with('Z')))
+/// A line of /proc/TID/status.
+fn status_of(tid: Tid, name: &str) -> Option<String> {
+    let text = std::fs::read_to_string(format!("/proc/{tid}/status")).ok()?;
+    Some(text.lines().find_map(|l| l.strip_prefix(name)?.strip_prefix(':'))?.trim().to_string())
+}
+
+/// The first thread of a process can end before the others. It's a zombie then: its number stays, but it will never
+/// stop again or answer.
+fn is_dead(tid: Tid) -> bool {
+    status_of(tid, "State").is_none_or(|s| s.starts_with(['Z', 'X']))
 }
 
 fn options(started: bool) -> u64 {
@@ -178,7 +196,7 @@ fn options(started: bool) -> u64 {
 }
 
 impl Process {
-    fn new(pid: Tid, started: bool) -> Result<Process> {
+    fn new(pid: Tid, started: bool, alive: Tid) -> Result<Process> {
         Ok(Process {
             pid,
             started,
@@ -188,16 +206,25 @@ impl Process {
             queue: VecDeque::new(),
             early: HashSet::new(),
             next_number: 1,
-            mem: open_mem(pid)?,
+            mem: open_mem(alive)?,
             patches: BTreeMap::new(),
             watches: [None; 4],
+            shares_terminal: started && unsafe { libc::isatty(0) } == 1,
             swallow_sigint: false,
         })
     }
 
     fn add_thread(&mut self, tid: Tid) {
-        self.threads
-            .insert(tid, Thread { number: self.next_number, running: false, deliver: 0, reported: None });
+        self.threads.insert(
+            tid,
+            Thread {
+                number: self.next_number,
+                running: false,
+                signals: VecDeque::new(),
+                at_signal: false,
+                reported: None,
+            },
+        );
         self.next_number += 1;
     }
 
@@ -246,7 +273,7 @@ impl Process {
         while Errno::result(unsafe { libc::waitpid(pid, &mut status, libc::WUNTRACED) }) == Err(Errno::EINTR)
         {
         }
-        let mut p = Process::new(pid, true)?;
+        let mut p = Process::new(pid, true, pid)?;
         ptrace(libc::PTRACE_SEIZE, pid, 0, options(true))
             .map_err(|e| Error(format!("can't control the process: {}", e.desc())))?;
         unsafe { libc::kill(pid, libc::SIGCONT) };
@@ -282,6 +309,7 @@ impl Process {
             fail!("no process {pid}");
         }
         let mut held: Vec<Tid> = Vec::new();
+        let own = Some(std::process::id().to_string());
         loop {
             let before = held.len(); // a thread may start others until we hold it, so look until there are no new ones
             for entry in
@@ -294,6 +322,9 @@ impl Process {
                 match ptrace(libc::PTRACE_SEIZE, tid, 0, options(false)) {
                     Ok(_) => held.push(tid),
                     Err(Errno::ESRCH) => {} // it just ended
+                    // Threads that were born since we hold their parent are ours already.
+                    Err(Errno::EPERM) if status_of(tid, "TracerPid") == own => held.push(tid),
+                    Err(Errno::EPERM) if is_dead(tid) => {}
                     Err(Errno::EPERM) => fail!(
                         "not permitted to join {pid}. It may belong to somebody else, or another debugger holds it, or /proc/sys/kernel/yama/ptrace_scope isn't 0"
                     ),
@@ -304,8 +335,10 @@ impl Process {
                 break;
             }
         }
-        let mut p = Process::new(pid, false)?;
         held.sort();
+        // The first thread may have ended long ago. Its memory can only be seen through the others then.
+        let Some(&alive) = held.iter().find(|&&t| !is_dead(t)) else { fail!("process {pid} has just ended") };
+        let mut p = Process::new(pid, false, alive)?;
         for tid in held {
             p.add_thread(tid);
             if let Some(t) = p.threads.get_mut(&tid) {
@@ -328,9 +361,35 @@ impl Process {
         self.stop_all()?;
         self.lift_all();
         self.watches = [None; 4];
-        for (&tid, thread) in &self.threads {
+        let tids: Vec<Tid> = self.threads.keys().copied().collect();
+        for tid in tids {
             let _ = self.apply_watches(tid);
-            let _ = ptrace(libc::PTRACE_DETACH, tid, 0, thread.deliver as u64);
+            // It must get its signals, and with what Linux said about them. Then nobody may hold it any more.
+            self.mode = Mode::Still;
+            loop {
+                if waiting_signals(tid).iter().any(is_carrier) {
+                    // One of ours is still on its way. Without us, it would stop the program for good.
+                    self.set_running(tid);
+                    let _ = ptrace(libc::PTRACE_CONT, tid, 0, 0);
+                } else if self.threads.get(&tid).is_some_and(|t| !t.signals.is_empty() && !t.at_signal) {
+                    self.restart(tid, libc::PTRACE_CONT); // sends one, see there
+                } else {
+                    break;
+                }
+                let (_, status) = wait_for(tid)?;
+                if let Some(event) = self.handle(tid, status)? {
+                    self.queue.push_back((tid, event));
+                }
+            }
+            let rest: Vec<c_int> = match self.threads.get_mut(&tid) {
+                Some(t) => t.signals.drain(1.min(t.signals.len())..).map(|(n, _)| n).collect(),
+                None => continue,
+            };
+            // shortcut: if there are several, all but the first arrive without their details
+            for number in rest {
+                unsafe { libc::syscall(libc::SYS_tgkill, self.pid, tid, number) };
+            }
+            self.restart(tid, libc::PTRACE_DETACH);
         }
         self.ended = true;
         Ok(())
@@ -360,13 +419,17 @@ impl Process {
         for tid in still {
             self.go_on(tid);
         }
-        self.note_running(self.threads.iter().find(|(_, t)| t.running).map_or(0, |(&tid, _)| tid));
+        self.note_running();
     }
 
-    /// Tells the Ctrl+C handler which thread it can stop.
-    fn note_running(&self, tid: Tid) {
-        RUNNING.store(tid, SeqCst);
-        if tid != 0 && INTERRUPTED.load(SeqCst) {
+    /// Tells the Ctrl+C handler which threads it can stop.
+    fn note_running(&self) {
+        let mut running = self.threads.iter().filter(|(_, t)| t.running).map(|(&tid, _)| tid);
+        let first = running.clone().next();
+        for slot in &RUNNING {
+            slot.store(running.next().unwrap_or(0), SeqCst);
+        }
+        if let Some(tid) = first.filter(|_| INTERRUPTED.load(SeqCst)) {
             let _ = ptrace(libc::PTRACE_INTERRUPT, tid, 0, 0); // it came just before
         }
     }
@@ -391,21 +454,31 @@ impl Process {
         !self.queue.is_empty()
     }
 
+    /// What this thread has to tell, before its turn.
+    pub fn take_event(&mut self, tid: Tid) -> Option<Event> {
+        let at = self.queue.iter().position(|(t, _)| *t == tid)?;
+        self.queue.remove(at).map(|(_, event)| event)
+    }
+
+    pub fn has_signals(&self, tid: Tid) -> bool {
+        self.threads.get(&tid).is_some_and(|t| !t.signals.is_empty())
+    }
+
+    /// A thread that's alive. The files in /proc about a dead one are empty.
+    pub fn alive(&self) -> Tid {
+        self.threads.keys().copied().find(|&t| !is_dead(t)).unwrap_or(self.pid)
+    }
+
     /// Stops every thread. What they report meanwhile is kept for `wait`.
     // ANCHOR: stop_all
     pub fn stop_all(&mut self) -> Result<()> {
         self.mode = Mode::Still;
-        RUNNING.store(0, SeqCst);
-        for (&tid, thread) in &mut self.threads {
-            if thread.running {
-                let _ = ptrace(libc::PTRACE_INTERRUPT, tid, 0, 0);
-                if tid == self.pid && is_zombie(tid) {
-                    thread.running = false; // it ended before the others, and won't answer
-                }
-            }
+        self.quiet_running();
+        for (&tid, _) in self.threads.iter().filter(|(_, t)| t.running) {
+            let _ = ptrace(libc::PTRACE_INTERRUPT, tid, 0, 0);
         }
         while self.threads.values().any(|t| t.running) {
-            let (tid, status) = wait_for(-1)?;
+            let Some((tid, status)) = self.wait_for_any()? else { continue };
             if let Some(event) = self.handle(tid, status)? {
                 self.queue.push_back((tid, event));
             }
@@ -414,43 +487,127 @@ impl Process {
     }
     // ANCHOR_END: stop_all
 
+    fn quiet_running(&self) {
+        RUNNING.iter().for_each(|slot| slot.store(0, SeqCst));
+    }
+
+    /// Waits for any thread. But if the first one ends before the others, Linux says nothing until all are done. So as
+    /// long as we count on it, we also have to look. `None`: look again.
+    // ANCHOR: wait_for_any
+    fn wait_for_any(&mut self) -> Result<Option<(Tid, c_int)>> {
+        if !self.threads.get(&self.pid).is_some_and(|t| t.running) {
+            return wait_for(-1).map(Some);
+        }
+        let mut status = 0;
+        match Errno::result(unsafe { libc::waitpid(-1, &mut status, libc::__WALL | libc::WNOHANG) }) {
+            Ok(0) if is_dead(self.pid) => {
+                self.threads.remove(&self.pid);
+            }
+            Ok(0) => std::thread::sleep(std::time::Duration::from_micros(20)),
+            Ok(tid) => return Ok(Some((tid, status))),
+            Err(Errno::EINTR) => {}
+            Err(e) => fail!("lost the process: {}", e.desc()),
+        }
+        Ok(None)
+    }
+    // ANCHOR_END: wait_for_any
+
     /// One instruction of one thread, while all others stand still. A waiting signal is only passed on if `deliver`.
     pub fn step(&mut self, tid: Tid, deliver: bool) -> Result<Event> {
         let Some(thread) = self.threads.get_mut(&tid) else { fail!("that thread has ended") };
-        let signal = if deliver { std::mem::take(&mut thread.deliver) } else { 0 };
-        thread.running = true;
         thread.reported = None;
+        // If the first thread ends itself with this instruction, nobody will tell us.
+        let regs = self.regs(tid)?;
+        let mut code = [0; 2];
+        let may_vanish = tid == self.pid
+            && self.threads.len() > 1
+            && regs.rax == libc::SYS_exit as u64
+            && self.read(regs.rip, &mut code).is_ok()
+            && code == [0x0f, 0x05];
         self.mode = Mode::Step(tid);
-        let _ = ptrace(libc::PTRACE_SINGLESTEP, tid, 0, signal as u64);
-        self.note_running(tid);
+        if deliver {
+            self.restart(tid, libc::PTRACE_SINGLESTEP);
+        } else {
+            self.set_running(tid);
+            let _ = ptrace(libc::PTRACE_SINGLESTEP, tid, 0, 0);
+        }
+        self.note_running();
         let result = loop {
+            if may_vanish {
+                let Some((tid, status)) = self.wait_for_any()? else {
+                    if !self.threads.contains_key(&tid) {
+                        break Event::ThreadExited;
+                    }
+                    continue;
+                };
+                if let Some(event) = self.handle(tid, status)? {
+                    break event;
+                }
+                continue;
+            }
             let (tid, status) = wait_for(tid)?;
             if let Some(event) = self.handle(tid, status)? {
                 break event;
             }
         };
-        RUNNING.store(0, SeqCst);
+        self.quiet_running();
         self.mode = Mode::Still;
         Ok(result)
     }
 
+    fn set_running(&mut self, tid: Tid) {
+        if let Some(t) = self.threads.get_mut(&tid) {
+            t.running = true;
+        }
+    }
+
     /// After a stop that isn't worth telling: the thread does what it was doing.
     fn go_on(&mut self, tid: Tid) {
-        let Some(thread) = self.threads.get_mut(&tid) else { return };
-        let request = match self.mode {
-            Mode::Still => return,
-            Mode::All => libc::PTRACE_CONT,
-            Mode::Step(t) if t == tid => libc::PTRACE_SINGLESTEP,
-            Mode::Step(_) => return,
-        };
-        let signal = if self.mode == Mode::All { std::mem::take(&mut thread.deliver) } else { 0 };
-        if self.mode == Mode::All {
-            thread.reported = None;
+        match self.mode {
+            Mode::All => {
+                if let Some(t) = self.threads.get_mut(&tid) {
+                    t.reported = None;
+                }
+                self.restart(tid, libc::PTRACE_CONT);
+            }
+            // Signals wait until the step is done.
+            Mode::Step(t) if t == tid => {
+                self.set_running(tid);
+                let _ = ptrace(libc::PTRACE_SINGLESTEP, tid, 0, 0);
+            }
+            _ => {}
         }
-        thread.running = true;
-        // It can fail only if the thread was killed just now. Then waitpid will tell us.
-        let _ = ptrace(request, tid, 0, signal as u64);
     }
+
+    /// Lets a thread go on, and gives it the first of its signals.
+    ///
+    /// Linux only accepts a signal from us if the thread stands still *because of* a signal. If it doesn't, we send it one
+    /// ourselves, and swap it for the right one when it arrives. The same if there are more: each needs a stop of its own.
+    // ANCHOR: restart
+    fn restart(&mut self, tid: Tid, request: libc::c_uint) {
+        let pid = self.pid;
+        let carrier = || unsafe { libc::syscall(libc::SYS_tgkill, pid, tid, libc::SIGSTOP) };
+        let Some(thread) = self.threads.get_mut(&tid) else { return };
+        // All of these can fail only if the thread was killed just now. Then waitpid will tell us.
+        thread.running = true;
+        if !thread.at_signal && !thread.signals.is_empty() {
+            carrier();
+            let _ = ptrace(libc::PTRACE_CONT, tid, 0, 0);
+            return;
+        }
+        let Some((number, info)) = thread.signals.pop_front() else {
+            let _ = ptrace(request, tid, 0, 0);
+            return;
+        };
+        if let Some(info) = info {
+            let _ = ptrace(libc::PTRACE_SETSIGINFO, tid, 0, &info as *const _ as u64);
+        }
+        if !thread.signals.is_empty() {
+            carrier();
+        }
+        let _ = ptrace(request, tid, 0, number as u64);
+    }
+    // ANCHOR_END: restart
 
     // ---- What a stop means ----
 
@@ -460,12 +617,15 @@ impl Process {
             if tid == self.pid {
                 self.ended = true;
                 self.threads.clear();
-                RUNNING.store(0, SeqCst);
+                self.quiet_running();
                 return Ok(Some(if libc::WIFEXITED(status) {
                     Event::Exited(libc::WEXITSTATUS(status))
                 } else {
                     Event::Killed(libc::WTERMSIG(status))
                 }));
+            }
+            if self.mode == Mode::All {
+                self.note_running();
             }
             return Ok((self.mode == Mode::Step(tid)).then_some(Event::ThreadExited));
         }
@@ -474,16 +634,21 @@ impl Process {
             return Ok(None);
         };
         thread.running = false;
+        thread.at_signal = status >> 16 == 0;
         match status >> 16 {
             0 => return self.handle_signal(tid, libc::WSTOPSIG(status)),
             libc::PTRACE_EVENT_CLONE => {
                 let new = new_child(tid)?;
-                if self.first_stop(new)? {
+                // While we were joining, we may have found it by ourselves.
+                if !self.threads.contains_key(&new) && self.first_stop(new)? {
                     self.add_thread(new);
                     self.apply_watches(new)?;
                     self.go_on(new);
                 }
                 self.go_on(tid);
+                if self.mode == Mode::All {
+                    self.note_running();
+                }
             }
             libc::PTRACE_EVENT_FORK => {
                 let child = new_child(tid)?;
@@ -512,7 +677,7 @@ impl Process {
             }
             EVENT_STOP if libc::WSTOPSIG(status) == libc::SIGTRAP && self.mode != Mode::Still => {
                 if INTERRUPTED.swap(false, SeqCst) {
-                    self.swallow_sigint = true;
+                    self.swallow_sigint = self.shares_terminal;
                     return Ok(Some(Event::Interrupted));
                 }
                 self.go_on(tid);
@@ -574,19 +739,33 @@ impl Process {
     fn handle_signal(&mut self, tid: Tid, number: c_int) -> Result<Option<Event>> {
         let info = siginfo(tid);
         let code = info.map_or(0, |i| i.si_code);
+        if info.as_ref().is_some_and(is_carrier) {
+            self.go_on(tid); // our own, see `restart`
+            return Ok(None);
+        }
         if number == libc::SIGTRAP {
-            if code == SI_KERNEL || code == TRAP_BRKPT {
+            if code == libc::SI_KERNEL {
                 let mut regs = self.regs(tid)?;
                 let addr = regs.rip.wrapping_sub(1); // the processor has already gone past the `int3`
-                if self.patches.contains_key(&addr) {
+                // The program may have an `int3` of its own at the same place. If it runs during a step, it's that one.
+                let own = |byte: u8| byte == 0xCC && self.mode == Mode::Step(tid);
+                if self.patches.get(&addr).is_some_and(|&(byte, _)| !own(byte)) {
                     regs.rip = addr;
                     self.set_regs(tid, &regs)?;
                     return Ok(Some(Event::Breakpoint(addr)));
                 }
                 // An `int3` of its own. That's the program's business.
-            } else if code == TRAP_TRACE || code == TRAP_HWBKPT {
-                if let Some(slot) = self.watch_hit(tid) {
-                    return Ok(Some(Event::Watch(slot)));
+            } else if [libc::TRAP_TRACE, libc::TRAP_HWBKPT, libc::TRAP_BRKPT, libc::SIGTRAP].contains(&code) {
+                // The third one is misleading: it's how a step over a system call ends, and not our `int3`. The last one
+                // means that the step has led into a signal handler.
+                if code == libc::SIGTRAP
+                    && let Some(t) = self.threads.get_mut(&tid)
+                {
+                    t.at_signal = false; // looks like one, but Linux would throw away what we hand over here
+                }
+                let slots = self.watch_hits(tid);
+                if !slots.is_empty() {
+                    return Ok(Some(Event::Watch(slots)));
                 }
                 if self.mode == Mode::Step(tid) {
                     return Ok(Some(Event::Step));
@@ -595,8 +774,8 @@ impl Process {
                 return Ok(None);
             }
         }
-        if number == libc::SIGINT && code == SI_KERNEL {
-            // Ctrl+C in a terminal that we share.
+        if number == libc::SIGINT && code == libc::SI_KERNEL && self.shares_terminal {
+            // Ctrl+C reached both of us.
             if std::mem::take(&mut self.swallow_sigint) {
                 self.go_on(tid);
                 return Ok(None);
@@ -606,13 +785,12 @@ impl Process {
             }
         }
         if let Some(thread) = self.threads.get_mut(&tid) {
-            thread.deliver = number;
+            thread.signals.push_back((number, info));
         }
         use libc::*;
         if matches!(number, SIGSEGV | SIGBUS | SIGILL | SIGFPE | SIGABRT | SIGTRAP | SIGSYS) {
-            let addr = info
-                .filter(|_| code > 0 && code != SI_KERNEL && matches!(number, SIGSEGV | SIGBUS))
-                .map(|i| unsafe { i.si_addr() } as u64);
+            let by_an_address = code > 0 && code != SI_KERNEL && matches!(number, SIGSEGV | SIGBUS);
+            let addr = info.filter(|_| by_an_address).map(|i| unsafe { i.si_addr() } as u64);
             return Ok(Some(Event::Signal { number, addr }));
         }
         self.go_on(tid);
@@ -713,14 +891,16 @@ impl Process {
     }
     // ANCHOR_END: debug_registers
 
-    /// Which debug register made this thread stop?
-    fn watch_hit(&self, tid: Tid) -> Option<usize> {
+    /// Which debug registers made this thread stop? One instruction can write to several places.
+    fn watch_hits(&self, tid: Tid) -> Vec<usize> {
         let offset = std::mem::offset_of!(libc::user, u_debugreg) + 6 * 8;
-        Errno::clear();
         let status = unsafe { libc::ptrace(libc::PTRACE_PEEKUSER, tid, offset, 0) };
-        let slot = (0..4).find(|&i| status >> i & 1 == 1 && self.watches[i].is_some())?;
-        let _ = self.poke_debug_register(tid, 6, 0); // the processor never clears it
-        Some(slot)
+        let slots: Vec<usize> =
+            (0..4).filter(|&i| status >> i & 1 == 1 && self.watches[i].is_some()).collect();
+        if !slots.is_empty() {
+            let _ = self.poke_debug_register(tid, 6, 0); // the processor never clears it
+        }
+        slots
     }
 }
 

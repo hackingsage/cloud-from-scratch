@@ -201,7 +201,11 @@ impl Session {
                     fail!("usage: memory ADDRESS COUNT")
                 };
                 let addr = self.address(addr)?;
-                let mut bytes = vec![0; number(count.trim())?.min(1 << 20) as usize];
+                let count = number(count.trim())?;
+                if count > 1 << 20 {
+                    fail!("at most {} bytes at once", 1 << 20);
+                }
+                let mut bytes = vec![0; count as usize];
                 self.dbg.process()?.read(addr, &mut bytes)?;
                 for (i, row) in bytes.chunks(16).enumerate() {
                     let hex: Vec<String> = row.iter().map(|b| format!("{b:02x}")).collect();
@@ -281,8 +285,10 @@ impl Session {
             Stop::Signal { number, addr: Some(addr) } => format!("got {} at {addr:#x}", signal_name(number)),
             Stop::Signal { number, addr: None } => format!("got {}", signal_name(number)),
             Stop::Interrupted => "interrupted".into(),
-            Stop::Changed { name, old, new } => {
-                println!("thread {number} changed {name}: {old} -> {new}");
+            Stop::Changed(changes) => {
+                for (name, old, new) in changes {
+                    println!("thread {number} changed {name}: {old} -> {new}");
+                }
                 // The processor stops behind the instruction that did it. That may be the next line already.
                 if let Ok(mut view) = self.dbg.view() {
                     if let Some(spot) = self.dbg.spots(view.frame.pc, true).into_iter().next() {

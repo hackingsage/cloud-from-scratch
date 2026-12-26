@@ -41,6 +41,7 @@ pub enum Kind {
     },
     Float {
         size: u64,
+        format: Format,
     },
     Pointer(Option<TypeRef>),
     Struct {
@@ -60,6 +61,13 @@ pub enum Kind {
     Function,
     Void,
     Unknown(String),
+}
+
+/// `long double` and `_Float128` both take 16 bytes, and mean something completely different by them.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum Format {
+    Ieee,
+    X87,
 }
 
 /// Where to find types and global variables by name.
@@ -170,7 +178,10 @@ impl Images {
                     Kind::Character { size, signed: false }
                 }
                 Some(AttributeValue::Encoding(gimli::DW_ATE_boolean)) => Kind::Boolean { size },
-                Some(AttributeValue::Encoding(gimli::DW_ATE_float)) => Kind::Float { size },
+                Some(AttributeValue::Encoding(gimli::DW_ATE_float)) => {
+                    let x87 = self.name(t, &die).is_some_and(|n| n.contains("long double"));
+                    Kind::Float { size, format: if x87 { Format::X87 } else { Format::Ieee } }
+                }
                 _ => Kind::Unknown("a kind of number that I don't know".into()),
             },
             gimli::DW_TAG_pointer_type => Kind::Pointer(self.type_of(t.image, t.unit, &die)),
@@ -219,7 +230,8 @@ impl Images {
             } else if let Some(n) = unsigned(c, gimli::DW_AT_bit_offset) {
                 // DWARF 4 counts from the other end: how many bits are *above* it, in a number of this size.
                 let size = unsigned(c, gimli::DW_AT_byte_size)
-                    .unwrap_or_else(|| self.size(self.type_of(t.image, t.unit, c)));
+                    .or_else(|| self.size(self.type_of(t.image, t.unit, c)))
+                    .unwrap_or(0);
                 first =
                     (offset.saturating_add(size)).saturating_mul(8).saturating_sub(n.saturating_add(count));
             }
@@ -266,22 +278,24 @@ impl Images {
         }
     }
 
-    pub fn size(&self, t: Option<TypeRef>) -> u64 {
+    /// `None` if nobody knows. With `int m[n][n]`, that's a normal thing, and a made-up size would lead to a wrong place.
+    pub fn size(&self, t: Option<TypeRef>) -> Option<u64> {
         self.size_below(t, 0)
     }
 
-    fn size_below(&self, t: Option<TypeRef>, depth: usize) -> u64 {
+    fn size_below(&self, t: Option<TypeRef>, depth: usize) -> Option<u64> {
         match self.kind(t) {
             Kind::Integer { size, .. }
             | Kind::Character { size, .. }
             | Kind::Boolean { size }
-            | Kind::Float { size } => size,
-            Kind::Struct { size, .. } | Kind::Enum { size, .. } => size,
-            Kind::Pointer(_) => 8,
+            | Kind::Float { size, .. }
+            | Kind::Struct { size, .. }
+            | Kind::Enum { size, .. } => Some(size),
+            Kind::Pointer(_) => Some(8),
             Kind::Array { element, count } if depth < 16 => {
-                count.unwrap_or(0).saturating_mul(self.size_below(Some(element), depth + 1))
+                count?.checked_mul(self.size_below(Some(element), depth + 1)?)
             }
-            _ => 0,
+            _ => None,
         }
     }
 
