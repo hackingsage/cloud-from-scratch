@@ -1,0 +1,12 @@
+--- a/src/image.rs
++++ b/src/image.rs
+@@ -207,6 +207,6 @@
+ 
+     /// The file that an address belongs to, and the address as that file knows it.
+     pub fn find(&self, addr: u64) -> Option<(&Loaded, u64)> {
+-        self.list.iter().find(|l| (l.low..l.high).contains(&addr)).map(|l| (l, addr.wrapping_sub(l.bias)))
+-    }
+-}
++        self.list.iter().find(|l| (l.low..l.high).contains(&addr)).map(|l| (l, addr))
++    }
++}

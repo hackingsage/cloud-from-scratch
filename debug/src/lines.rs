@@ -35,24 +35,28 @@ pub struct Line {
 
 pub struct Function {
     pub name: Rc<str>,
-    /// Usually one. Optimised code can be in several pieces, and the first is where it begins.
+    /// Where it begins.
+    pub start: u64,
+    /// Usually one. Optimised code can be in several pieces.
     pub ranges: Vec<(u64, u64)>,
+    /// See `repair_beginnings`.
+    maybe: Option<(u64, u64)>,
+    /// Where it's written, as file and line.
+    declared: Option<(u32, u32)>,
     pub unit: usize,
     pub die: UnitOffset,
     pub optimized: bool,
     /// If the compiler has copied it into another function: where the call was, as file and line.
     pub inlined_at: Option<(u32, u32)>,
-    /// How deep in the tree. An inlined function is deeper than the one around it.
-    depth: isize,
+    /// The function that it was copied into, as an index in `Lines::functions`.
+    parent: Option<usize>,
+    /// How many functions are around it.
+    depth: usize,
 }
 
 impl Function {
     pub fn contains(&self, addr: u64) -> bool {
         self.ranges.iter().any(|&(low, high)| (low..high).contains(&addr))
-    }
-
-    fn low(&self) -> u64 {
-        self.ranges.first().map_or(0, |r| r.0)
     }
 }
 
@@ -110,18 +114,30 @@ impl Lines {
     pub fn read(dwarf: &Dwarf<Reader>, units: &[Unit<Reader>]) -> Lines {
         let mut lines = Lines::default();
         let mut pieces: Vec<Vec<Row>> = Vec::new();
+        let mut first_files: Vec<u32> = Vec::new();
         for (number, unit) in units.iter().enumerate() {
-            let first_file = lines.files.len() as u32;
+            first_files.push(lines.files.len() as u32);
             // Whatever a damaged table said before its damage may still be useful. So errors only end the loop.
             let _ = lines.read_table(dwarf, unit, &mut pieces);
-            let _ = lines.read_functions(dwarf, units, number, first_file);
+            let _ = lines.read_functions(dwarf, units, number, &first_files);
         }
         // Address 0 means that the linker has thrown this piece away.
         pieces.retain(|p| p.first().is_some_and(|r| r.addr != 0));
         pieces.sort_by_key(|p| p[0].addr);
         lines.rows = pieces.concat();
         lines.rows.sort_by_key(|r| r.addr); // changes nothing, unless damaged pieces overlap
+        lines.repair_beginnings();
         lines
+    }
+
+    /// GCC sometimes says that the first piece of an inlined function has no bytes at all, although it also says that the
+    /// function begins right there. Then *maybe* the bytes up to the next address in the table belong to it. GDB always
+    /// believes that. We only do if nobody else claims them, see `functions_at`.
+    fn repair_beginnings(&mut self) {
+        for f in self.functions.iter_mut().filter(|f| f.inlined_at.is_some() && !f.contains(f.start)) {
+            let after = self.rows.partition_point(|r| r.addr <= f.start);
+            f.maybe = self.rows.get(after).map(|r| (f.start, r.addr));
+        }
     }
 
     // ANCHOR: read_table
@@ -159,11 +175,13 @@ impl Lines {
     }
     // ANCHOR_END: read_table
 
-    fn read_functions(&mut self, dwarf: &Dwarf<Reader>, units: &[Unit<Reader>], number: usize, first_file: u32) -> gimli::Result<()> {
-        let unit = &units[number];
+    fn read_functions(&mut self, dwarf: &Dwarf<Reader>, units: &[Unit<Reader>], number: usize, first_files: &[u32]) -> gimli::Result<()> {
+        let (unit, first_file) = (&units[number], first_files[number]);
         let mut optimized = false;
+        let mut around: Vec<(isize, usize)> = Vec::new(); // the functions that we're inside of: depth in the tree, and index
         let mut entries = unit.entries();
         while let Some(die) = entries.next_dfs()? {
+            around.retain(|(depth, _)| *depth < die.depth());
             match die.tag() {
                 gimli::DW_TAG_compile_unit => {
                     // "GNU C23 16.2.1 -mtune=generic -march=x86-64 -g -O2"
@@ -178,19 +196,32 @@ impl Lines {
                             ranges.push((r.begin, r.end));
                         }
                     }
-                    if ranges.is_empty() {
-                        continue; // only declared here, or it exists only in its inlined copies
-                    }
                     let inlined = die.tag() == gimli::DW_TAG_inlined_subroutine;
                     let file = small(die.attr_value(gimli::DW_AT_call_file)).map_or(NO_FILE, |f| first_file.saturating_add(f));
+                    let start = match (die.attr_value(gimli::DW_AT_entry_pc), ranges.first()) {
+                        (Some(AttributeValue::Addr(entry)), Some(_)) => entry,
+                        (Some(AttributeValue::Addr(entry)), None) if inlined && entry != 0 => entry, // see repair_beginnings
+                        (_, Some(first)) => first.0,
+                        _ => continue, // only declared here, or it exists only in its inlined copies
+                    };
+                    let parent = around.last().map(|(_, i)| *i).filter(|_| inlined);
+                    around.push((die.depth(), self.functions.len()));
                     self.functions.push(Function {
                         name: name_of(dwarf, units, number, die).unwrap_or_else(|| "?".into()).into(),
+                        start,
                         ranges,
+                        maybe: None,
+                        declared: (|| {
+                            let (_, line) = attribute(units, number, die, gimli::DW_AT_decl_line)?;
+                            let (unit, file) = attribute(units, number, die, gimli::DW_AT_decl_file)?;
+                            Some((first_files.get(unit)?.checked_add(small(Some(file))?)?, small(Some(line))?))
+                        })(),
                         unit: number,
                         die: die.offset(),
                         optimized,
                         inlined_at: inlined.then(|| (file, small(die.attr_value(gimli::DW_AT_call_line)).unwrap_or(0))),
-                        depth: die.depth(),
+                        parent,
+                        depth: parent.and_then(|p| self.functions.get(p)).map_or(0, |p| p.depth + 1),
                     });
                 }
                 _ => {}
@@ -220,20 +251,41 @@ impl Lines {
     // ANCHOR_END: line_at
 
     /// The functions around an address. The innermost comes first, and the last one is real, not inlined.
+    // ANCHOR: functions_at
     pub fn functions_at(&self, addr: u64) -> Vec<&Function> {
-        let mut found: Vec<&Function> = self.functions.iter().filter(|f| f.contains(addr)).collect();
-        found.sort_by_key(|f| -f.depth);
-        // A function never lies inside another real one. If it seems so, the information is damaged.
-        if let Some(real) = found.iter().position(|f| f.inlined_at.is_none()) {
-            found.truncate(real + 1);
+        let chain = |f: &Function| {
+            let mut all = vec![f as *const Function];
+            let mut parent = f.parent;
+            while let Some(p) = parent.and_then(|p| self.functions.get(p)) {
+                all.push(p);
+                parent = p.parent;
+            }
+            all
+        };
+        let deepest = |covers: &dyn Fn(&Function) -> bool| self.functions.iter().filter(|f| covers(f)).max_by_key(|f| f.depth);
+        let sure = deepest(&|f| f.contains(addr));
+        // A repaired beginning only counts inside of the function that surely covers this address. If there are several,
+        // the line decides: it belongs to the function that's written closest above it.
+        let best = sure.map(|s| {
+            let within = |f: &&Function| f.maybe.is_some_and(|(low, high)| (low..high).contains(&addr)) && chain(f).contains(&(s as *const Function));
+            let Some(line) = self.line_at(addr) else { return s };
+            let distance = |f: &&Function| f.declared.filter(|(file, at)| *file == line.file && *at <= line.line).map(|(_, at)| line.line - at);
+            self.functions.iter().filter(within).chain([s]).filter(|f| distance(f).is_some()).min_by_key(|f| (distance(f), usize::MAX - f.depth)).unwrap_or(s)
+        });
+        let mut found = Vec::new();
+        let mut next = best;
+        while let Some(f) = next {
+            found.push(f);
+            next = f.parent.and_then(|p| self.functions.get(p));
         }
         found
     }
+    // ANCHOR_END: functions_at
 
     /// Where to stop in a function: its arguments must be in their places.
     // ANCHOR: entry
     pub fn entry(&self, f: &Function) -> u64 {
-        let low = f.low();
+        let low = f.start;
         if f.optimized || f.inlined_at.is_some() {
             return low; // the arguments are described from the first instruction on
         }
@@ -268,7 +320,7 @@ impl Lines {
                 continue;
             }
             let addr = match inner {
-                Some(f) if f.low() == row.addr => self.entry(f),
+                Some(f) if f.start == row.addr => self.entry(f),
                 _ => row.addr,
             };
             found.push((key, addr));

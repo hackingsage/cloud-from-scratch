@@ -1,0 +1,11 @@
+--- a/src/process.rs
++++ b/src/process.rs
+@@ -452,7 +452,7 @@
+                     // The child has a copy of our memory, and of our `int3`. Nobody would catch it there.
+                     if let Ok(mem) = open_mem(child) {
+                         for (&addr, &(byte, _)) in &self.patches {
+-                            let _ = mem.write_all_at(&[byte], addr);
++                            let _ = (&mem, byte, addr);
+                         }
+                     }
+                     let _ = ptrace(libc::PTRACE_DETACH, child, 0, 0);

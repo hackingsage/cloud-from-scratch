@@ -1,0 +1,11 @@
+--- a/src/process.rs
++++ b/src/process.rs
+@@ -478,7 +478,7 @@
+                 }
+                 self.go_on(tid);
+             }
+-            EVENT_STOP if self.mode == Mode::Still && trap_waiting(tid) => {
++            EVENT_STOP if self.mode == Mode::Still && trap_waiting(tid) && false => {
+                 // It hit an `int3` just before we asked it to stop, and Linux reports our request first. If we left it at
+                 // that, and removed the breakpoint, the signal would come later, and nobody would know what it means.
+                 // With a signal waiting, it can't run a single instruction before it stops again.

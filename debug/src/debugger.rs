@@ -264,7 +264,7 @@ impl Debugger {
                 function: Some(f.name.clone()),
                 file: image.lines.file(file).unwrap_or(Path::new("")).into(),
                 line: number,
-                offset: at.wrapping_sub(f.ranges.first().map_or(0, |r| r.0)),
+                offset: at.wrapping_sub(f.start),
                 image: image.path.clone(),
             });
             line = f.inlined_at; // the function around it stands at the call

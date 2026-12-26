@@ -1,0 +1,11 @@
+--- a/src/debugger.rs
++++ b/src/debugger.rs
+@@ -255,7 +255,7 @@
+     // ANCHOR: spots
+     pub fn spots(&self, addr: u64, caller: bool) -> Vec<Spot> {
+         let Some((l, at)) = self.images.find(addr) else { return vec![Spot::default()] };
+-        let (image, at) = (&l.image, if caller { at.wrapping_sub(1) } else { at });
++        let (image, at) = (&l.image, if caller { at } else { at });
+         let mut line = image.lines.line_at(at).map(|l| (l.file, l.line));
+         let mut spots = Vec::new();
+         for f in image.lines.functions_at(at) {

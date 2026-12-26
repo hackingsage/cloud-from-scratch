@@ -1,0 +1,11 @@
+--- a/src/types.rs
++++ b/src/types.rs
+@@ -167,7 +167,7 @@
+             } else if let Some(n) = unsigned(c, gimli::DW_AT_bit_offset) {
+                 // DWARF 4 counts from the other end: how many bits are *above* it, in a number of this size.
+                 let size = unsigned(c, gimli::DW_AT_byte_size).unwrap_or_else(|| self.size(self.type_of(t.image, t.unit, c)));
+-                first = (offset.saturating_add(size)).saturating_mul(8).saturating_sub(n.saturating_add(count));
++                first = (offset.saturating_add(size)).saturating_mul(8).saturating_sub(n);
+             }
+             if first != 0 || c.attr_value(gimli::DW_AT_data_bit_offset).is_some() {
+                 offset = first / 8;

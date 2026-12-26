@@ -1,0 +1,10 @@
+--- a/src/process.rs
++++ b/src/process.rs
+@@ -584,7 +584,6 @@
+     /// What's in the program's memory, as the program would see it without us.
+     pub fn read(&self, addr: u64, buf: &mut [u8]) -> Result<()> {
+         self.read_raw(addr, buf)?;
+-        self.hide(addr, buf);
+         Ok(())
+     }
+ 
