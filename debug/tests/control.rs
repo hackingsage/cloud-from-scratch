@@ -18,10 +18,12 @@ fn shows_registers_and_memory() {
     let registers = out.lines_with("  0x");
     assert_eq!(registers.len(), 17, "{}", out.all());
     let rip = registers.iter().find(|l| l.starts_with("rip")).unwrap();
-    let rip = u64::from_str_radix(rip.rsplit("0x").next().unwrap().split_whitespace().next().unwrap(), 16).unwrap();
+    let rip =
+        u64::from_str_radix(rip.rsplit("0x").next().unwrap().split_whitespace().next().unwrap(), 16).unwrap();
     // This program isn't movable, so its code is in the file at (address - 0x400000).
     let file = std::fs::read(&path).unwrap();
-    let want: Vec<String> = file[(rip - 0x400000) as usize..][..16].iter().map(|b| format!("{b:02x}")).collect();
+    let want: Vec<String> =
+        file[(rip - 0x400000) as usize..][..16].iter().map(|b| format!("{b:02x}")).collect();
     out.has(&want.join(" "));
 }
 
@@ -99,7 +101,11 @@ fn cannot_join() {
 fn bad_programs_and_commands() {
     let out = session(std::path::Path::new("/does/not/exist"), &[], &["run"]);
     out.has("error: ");
-    let out = session(&program("hello", &[]), &[], &["registers", "nonsense", "memory", "memory 1 16", "start", "memory 1 16", "run"]);
+    let out = session(
+        &program("hello", &[]),
+        &[],
+        &["registers", "nonsense", "memory", "memory 1 16", "start", "memory 1 16", "run"],
+    );
     out.has("isn't running");
     out.has("nonsense");
     out.has("0x1");

@@ -7,8 +7,8 @@ use crate::error::{Error, Result};
 use crate::expression::{Context, Registers, evaluate_number};
 use crate::image::{CallerRules, Images, Reader};
 use crate::process::{Process, Regs, Tid};
-use std::rc::Rc;
 use gimli::{CfaRule, Register, RegisterRule, UnwindContext, UnwindSection};
+use std::rc::Rc;
 
 pub const RSP: usize = 7;
 pub const RIP: usize = 16;
@@ -34,14 +34,26 @@ pub struct Frame {
 }
 
 pub fn in_dwarf_order(r: &Regs) -> Registers {
-    [r.rax, r.rdx, r.rcx, r.rbx, r.rsi, r.rdi, r.rbp, r.rsp, r.r8, r.r9, r.r10, r.r11, r.r12, r.r13, r.r14, r.r15, r.rip].map(Some)
+    [
+        r.rax, r.rdx, r.rcx, r.rbx, r.rsi, r.rdi, r.rbp, r.rsp, r.r8, r.r9, r.r10, r.r11, r.r12, r.r13,
+        r.r14, r.r15, r.rip,
+    ]
+    .map(Some)
 }
 
 /// All frames of a thread, the newest first. If the list isn't complete, the second result says why.
 // ANCHOR: callers
 pub fn callers(p: &Process, images: &Images, tid: Tid) -> Result<(Vec<Frame>, Option<String>)> {
     let registers = in_dwarf_order(&p.regs(tid)?);
-    let mut frame = Frame { pc: registers[RIP].unwrap_or(0), cfa: None, registers, vectors: p.vector_registers(tid).ok().map(Rc::new), signal: false, caller: false, guessed: false };
+    let mut frame = Frame {
+        pc: registers[RIP].unwrap_or(0),
+        cfa: None,
+        registers,
+        vectors: p.vector_registers(tid).ok().map(Rc::new),
+        signal: false,
+        caller: false,
+        guessed: false,
+    };
     let mut frames: Vec<Frame> = Vec::new();
     loop {
         let result = undo(p, images, &mut frame, frames.is_empty());
@@ -60,7 +72,17 @@ pub fn callers(p: &Process, images: &Images, tid: Tid) -> Result<(Vec<Frame>, Op
             Err(e) => return Ok((frames, Some(e.to_string()))),
             Ok(None) => return Ok((frames, None)),
             // The kernel interrupts anywhere, so behind a signal the address is an instruction that hasn't run yet.
-            Ok(Some(registers)) => frame = Frame { pc: registers[RIP].unwrap_or(0), cfa: None, registers, vectors: None, signal: false, caller: !from_signal, guessed: false },
+            Ok(Some(registers)) => {
+                frame = Frame {
+                    pc: registers[RIP].unwrap_or(0),
+                    cfa: None,
+                    registers,
+                    vectors: None,
+                    signal: false,
+                    caller: !from_signal,
+                    guessed: false,
+                }
+            }
         }
     }
 }
@@ -69,7 +91,15 @@ pub fn callers(p: &Process, images: &Images, tid: Tid) -> Result<(Vec<Frame>, Op
 /// Only the newest frame, with the registers of its caller.
 pub fn newest(p: &Process, images: &Images, tid: Tid) -> Result<(Frame, Option<Registers>)> {
     let registers = in_dwarf_order(&p.regs(tid)?);
-    let mut frame = Frame { pc: registers[RIP].unwrap_or(0), cfa: None, registers, vectors: None, signal: false, caller: false, guessed: false };
+    let mut frame = Frame {
+        pc: registers[RIP].unwrap_or(0),
+        cfa: None,
+        registers,
+        vectors: None,
+        signal: false,
+        caller: false,
+        guessed: false,
+    };
     let caller = undo(p, images, &mut frame, true)?;
     Ok((frame, caller))
 }
@@ -87,7 +117,10 @@ fn undo(p: &Process, images: &Images, frame: &mut Frame, first: bool) -> Result<
             frame.cfa = registers[RSP];
             return Ok(Some(registers));
         }
-        return Err(Error(format!("{:#x} doesn't belong to any file, so nothing says who called it", frame.pc)));
+        return Err(Error(format!(
+            "{:#x} doesn't belong to any file, so nothing says who called it",
+            frame.pc
+        )));
     };
     let rules = &loaded.image.rules;
     if let Some(eh_frame) = &rules.eh_frame
@@ -124,7 +157,11 @@ fn is_behind_call(p: &Process, images: &Images, addr: u64) -> bool {
     before[2] == 0xe8 || [0, 1, 3, 4, 5].iter().any(|&i| before[i] == 0xff && before[i + 1] >> 3 & 7 == 2)
 }
 
-fn rules_at<S: UnwindSection<Reader>>(section: &S, rules: &CallerRules, at: u64) -> Option<gimli::FrameDescriptionEntry<Reader>>
+fn rules_at<S: UnwindSection<Reader>>(
+    section: &S,
+    rules: &CallerRules,
+    at: u64,
+) -> Option<gimli::FrameDescriptionEntry<Reader>>
 where
     S::Offset: gimli::UnwindOffset<usize>,
 {
@@ -133,7 +170,14 @@ where
 
 /// `None` if this section doesn't know the address.
 // ANCHOR: apply
-fn apply<S: UnwindSection<Reader>>(section: &S, rules: &CallerRules, at: u64, p: &Process, bias: u64, frame: &mut Frame) -> Option<Result<Option<Registers>>>
+fn apply<S: UnwindSection<Reader>>(
+    section: &S,
+    rules: &CallerRules,
+    at: u64,
+    p: &Process,
+    bias: u64,
+    frame: &mut Frame,
+) -> Option<Result<Option<Registers>>>
 where
     S::Offset: gimli::UnwindOffset<usize>,
 {
@@ -143,13 +187,16 @@ where
     let encoding = fde.cie().encoding();
     frame.signal = fde.is_signal_trampoline();
     let old = frame.registers;
-    let known = Context { process: p, registers: &old, vectors: None, unit: None, cfa: None, frame_base: None, bias };
+    let known =
+        Context { process: p, registers: &old, vectors: None, unit: None, cfa: None, frame_base: None, bias };
 
     Some((|| {
         let lost = |n: usize| Error(format!("register {n} is lost, and with it the way to the caller"));
         let get = |r: Register| old.get(r.0 as usize).copied().flatten();
         let cfa = match row.cfa() {
-            CfaRule::RegisterAndOffset { register, offset } => get(*register).ok_or_else(|| lost(register.0 as usize))?.wrapping_add_signed(*offset),
+            CfaRule::RegisterAndOffset { register, offset } => {
+                get(*register).ok_or_else(|| lost(register.0 as usize))?.wrapping_add_signed(*offset)
+            }
             CfaRule::Expression(e) => evaluate_number(e.get(section)?, encoding, &known, None)?,
         };
         frame.cfa = Some(cfa);
@@ -164,14 +211,21 @@ where
                 Some(RegisterRule::Offset(o)) => p.read_u64(cfa.wrapping_add_signed(o)).ok(),
                 Some(RegisterRule::ValOffset(o)) => Some(cfa.wrapping_add_signed(o)),
                 Some(RegisterRule::Register(r)) => get(r),
-                Some(RegisterRule::Expression(e)) => evaluate_number(e.get(section)?, encoding, &known, Some(cfa)).and_then(|a| p.read_u64(a)).ok(),
-                Some(RegisterRule::ValExpression(e)) => evaluate_number(e.get(section)?, encoding, &known, Some(cfa)).ok(),
+                Some(RegisterRule::Expression(e)) => {
+                    evaluate_number(e.get(section)?, encoding, &known, Some(cfa))
+                        .and_then(|a| p.read_u64(a))
+                        .ok()
+                }
+                Some(RegisterRule::ValExpression(e)) => {
+                    evaluate_number(e.get(section)?, encoding, &known, Some(cfa)).ok()
+                }
                 Some(RegisterRule::Constant(c)) => Some(c),
                 _ => None,
             };
         }
         // The very first function of a thread says that its return address is undefined, or it's 0.
-        if matches!(row.register(Register(RIP as u16)), Some(RegisterRule::Undefined)) || new[RIP] == Some(0) {
+        if matches!(row.register(Register(RIP as u16)), Some(RegisterRule::Undefined)) || new[RIP] == Some(0)
+        {
             return Ok(None);
         }
         if new[RIP].is_none() {

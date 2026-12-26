@@ -28,15 +28,35 @@ pub struct Member {
 
 #[derive(Debug, Clone)]
 pub enum Kind {
-    Integer { size: u64, signed: bool },
-    Character { size: u64, signed: bool },
-    Boolean { size: u64 },
-    Float { size: u64 },
+    Integer {
+        size: u64,
+        signed: bool,
+    },
+    Character {
+        size: u64,
+        signed: bool,
+    },
+    Boolean {
+        size: u64,
+    },
+    Float {
+        size: u64,
+    },
     Pointer(Option<TypeRef>),
-    Struct { size: u64, members: Vec<Member> },
-    Enum { size: u64, signed: bool, names: Vec<(i128, String)> },
+    Struct {
+        size: u64,
+        members: Vec<Member>,
+    },
+    Enum {
+        size: u64,
+        signed: bool,
+        names: Vec<(i128, String)>,
+    },
     /// `None` if nobody knows how many.
-    Array { element: TypeRef, count: Option<u64> },
+    Array {
+        element: TypeRef,
+        count: Option<u64>,
+    },
     Function,
     Void,
     Unknown(String),
@@ -56,11 +76,19 @@ impl Names {
             let mut entries = unit.entries();
             let mut more = matches!(entries.next_dfs(), Ok(Some(_))); // the unit itself
             while more {
-                let Ok(Some(die)) = (if entries.depth() == 0 { entries.next_dfs() } else { entries.next_sibling() }) else { break };
+                let Ok(Some(die)) =
+                    (if entries.depth() == 0 { entries.next_dfs() } else { entries.next_sibling() })
+                else {
+                    break;
+                };
                 more = die.depth() >= 1;
                 let declared_only = die.attr_value(gimli::DW_AT_declaration).is_some();
                 match die.tag() {
-                    gimli::DW_TAG_structure_type | gimli::DW_TAG_union_type | gimli::DW_TAG_enumeration_type if !declared_only => {
+                    gimli::DW_TAG_structure_type
+                    | gimli::DW_TAG_union_type
+                    | gimli::DW_TAG_enumeration_type
+                        if !declared_only =>
+                    {
                         if let Some(name) = name_of(&image.dwarf, &image.units, number, die) {
                             names.structs.entry(name).or_insert((number, die.offset()));
                         }
@@ -112,7 +140,11 @@ impl Images {
         for _ in 0..64 {
             let die = self.die(t)?;
             match die.tag() {
-                gimli::DW_TAG_typedef | gimli::DW_TAG_const_type | gimli::DW_TAG_volatile_type | gimli::DW_TAG_restrict_type | gimli::DW_TAG_atomic_type => {
+                gimli::DW_TAG_typedef
+                | gimli::DW_TAG_const_type
+                | gimli::DW_TAG_volatile_type
+                | gimli::DW_TAG_restrict_type
+                | gimli::DW_TAG_atomic_type => {
                     t = self.type_of(t.image, t.unit, &die)?;
                 }
                 _ => return Some((t, die)),
@@ -128,9 +160,15 @@ impl Images {
         match die.tag() {
             gimli::DW_TAG_base_type => match die.attr_value(gimli::DW_AT_encoding) {
                 Some(AttributeValue::Encoding(gimli::DW_ATE_signed)) => Kind::Integer { size, signed: true },
-                Some(AttributeValue::Encoding(gimli::DW_ATE_unsigned)) => Kind::Integer { size, signed: false },
-                Some(AttributeValue::Encoding(gimli::DW_ATE_signed_char)) => Kind::Character { size, signed: true },
-                Some(AttributeValue::Encoding(gimli::DW_ATE_unsigned_char | gimli::DW_ATE_UTF)) => Kind::Character { size, signed: false },
+                Some(AttributeValue::Encoding(gimli::DW_ATE_unsigned)) => {
+                    Kind::Integer { size, signed: false }
+                }
+                Some(AttributeValue::Encoding(gimli::DW_ATE_signed_char)) => {
+                    Kind::Character { size, signed: true }
+                }
+                Some(AttributeValue::Encoding(gimli::DW_ATE_unsigned_char | gimli::DW_ATE_UTF)) => {
+                    Kind::Character { size, signed: false }
+                }
                 Some(AttributeValue::Encoding(gimli::DW_ATE_boolean)) => Kind::Boolean { size },
                 Some(AttributeValue::Encoding(gimli::DW_ATE_float)) => Kind::Float { size },
                 _ => Kind::Unknown("a kind of number that I don't know".into()),
@@ -139,7 +177,13 @@ impl Images {
             gimli::DW_TAG_subroutine_type => Kind::Function,
             gimli::DW_TAG_enumeration_type => {
                 let children = self.children(t);
-                let names: Vec<_> = children.iter().filter(|c| c.tag() == gimli::DW_TAG_enumerator).filter_map(|c| Some((any_number(&c.attr_value(gimli::DW_AT_const_value)?)?, self.name(t, c)?))).collect();
+                let names: Vec<_> = children
+                    .iter()
+                    .filter(|c| c.tag() == gimli::DW_TAG_enumerator)
+                    .filter_map(|c| {
+                        Some((any_number(&c.attr_value(gimli::DW_AT_const_value)?)?, self.name(t, c)?))
+                    })
+                    .collect();
                 Kind::Enum { size, signed: names.iter().any(|(n, _)| *n < 0), names }
             }
             gimli::DW_TAG_array_type => self.array(t, &die),
@@ -147,9 +191,17 @@ impl Images {
                 if die.attr_value(gimli::DW_AT_declaration).is_some() {
                     // Only "there is such a struct". Another file may say what's in it.
                     let found = self.name(t, &die).and_then(|name| self.struct_named(&name));
-                    return found.map_or(Kind::Unknown("a struct whose content isn't described".into()), |t| self.kind(Some(t)));
+                    return found
+                        .map_or(Kind::Unknown("a struct whose content isn't described".into()), |t| {
+                            self.kind(Some(t))
+                        });
                 }
-                let members = self.children(t).iter().filter(|c| c.tag() == gimli::DW_TAG_member).map(|c| self.member(t, c)).collect();
+                let members = self
+                    .children(t)
+                    .iter()
+                    .filter(|c| c.tag() == gimli::DW_TAG_member)
+                    .map(|c| self.member(t, c))
+                    .collect();
                 Kind::Struct { size, members }
             }
             _ => Kind::Unknown("a type that I don't know".into()),
@@ -166,15 +218,22 @@ impl Images {
                 first = n; // from the start of the struct
             } else if let Some(n) = unsigned(c, gimli::DW_AT_bit_offset) {
                 // DWARF 4 counts from the other end: how many bits are *above* it, in a number of this size.
-                let size = unsigned(c, gimli::DW_AT_byte_size).unwrap_or_else(|| self.size(self.type_of(t.image, t.unit, c)));
-                first = (offset.saturating_add(size)).saturating_mul(8).saturating_sub(n.saturating_add(count));
+                let size = unsigned(c, gimli::DW_AT_byte_size)
+                    .unwrap_or_else(|| self.size(self.type_of(t.image, t.unit, c)));
+                first =
+                    (offset.saturating_add(size)).saturating_mul(8).saturating_sub(n.saturating_add(count));
             }
             if first != 0 || c.attr_value(gimli::DW_AT_data_bit_offset).is_some() {
                 offset = first / 8;
             }
             bits = Some((first % 8, count));
         }
-        Member { name: self.name(t, c).unwrap_or_default(), ty: self.type_of(t.image, t.unit, c), offset, bits }
+        Member {
+            name: self.name(t, c).unwrap_or_default(),
+            ty: self.type_of(t.image, t.unit, c),
+            offset,
+            bits,
+        }
     }
 
     fn array(&self, t: TypeRef, die: &Die) -> Kind {
@@ -189,10 +248,18 @@ impl Images {
                 // shortcut: arrays whose size is only known while the program runs have an expression here
                 let last = any_number(&c.attr_value(gimli::DW_AT_upper_bound)?)?;
                 // An empty array ends at -1, in 32 or 64 bits.
-                Some(if last == u32::MAX as i128 || last == u64::MAX as i128 { 0 } else { u64::try_from(last + 1).ok()? })
+                Some(if last == u32::MAX as i128 || last == u64::MAX as i128 {
+                    0
+                } else {
+                    u64::try_from(last + 1).ok()?
+                })
             })
             .collect();
-        let element = if t.dimension + 1 < sizes.len() { Some(TypeRef { dimension: t.dimension + 1, ..t }) } else { self.type_of(t.image, t.unit, die) };
+        let element = if t.dimension + 1 < sizes.len() {
+            Some(TypeRef { dimension: t.dimension + 1, ..t })
+        } else {
+            self.type_of(t.image, t.unit, die)
+        };
         match element {
             Some(element) => Kind::Array { element, count: sizes.get(t.dimension).copied().flatten() },
             None => Kind::Unknown("an array of nothing".into()),
@@ -205,10 +272,15 @@ impl Images {
 
     fn size_below(&self, t: Option<TypeRef>, depth: usize) -> u64 {
         match self.kind(t) {
-            Kind::Integer { size, .. } | Kind::Character { size, .. } | Kind::Boolean { size } | Kind::Float { size } => size,
+            Kind::Integer { size, .. }
+            | Kind::Character { size, .. }
+            | Kind::Boolean { size }
+            | Kind::Float { size } => size,
             Kind::Struct { size, .. } | Kind::Enum { size, .. } => size,
             Kind::Pointer(_) => 8,
-            Kind::Array { element, count } if depth < 16 => count.unwrap_or(0).saturating_mul(self.size_below(Some(element), depth + 1)),
+            Kind::Array { element, count } if depth < 16 => {
+                count.unwrap_or(0).saturating_mul(self.size_below(Some(element), depth + 1))
+            }
             _ => 0,
         }
     }

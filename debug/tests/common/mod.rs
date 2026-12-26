@@ -99,7 +99,11 @@ pub fn session_with(options: &[&str], program: &Path, args: &[&str], commands: &
 /// stack: it begins behind the environment variables, and GDB adds some.
 pub fn session_like_gdb(program: &Path, commands: &[&str]) -> Output {
     let mut c = Command::new("setarch");
-    c.args(["-R", env!("CARGO_BIN_EXE_debug")]).arg(program).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped());
+    c.args(["-R", env!("CARGO_BIN_EXE_debug")])
+        .arg(program)
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped());
     let mut child = c.spawn().unwrap();
     let _ = child.stdin.take().unwrap().write_all((commands.join("\n") + "\n").as_bytes());
     finish(child)
@@ -132,7 +136,12 @@ def say(*what):
     std::fs::write(&file, format!("{start}{script}")).unwrap();
     let mut command = Command::new("gdb");
     command.args(["-q", "-nx", "-batch", "-x"]).arg(&file).arg("--args").arg(program).args(args);
-    let child = command.stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped()).spawn().expect("these tests need GDB");
+    let child = command
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .expect("these tests need GDB");
     let out = finish(child);
     assert!(!out.stderr.contains("Traceback") && !out.stderr.contains("Error"), "{}", out.all());
     out.stdout.lines().filter_map(|l| l.strip_prefix("GDB: ")).map(|l| format!("{l}\n")).collect()

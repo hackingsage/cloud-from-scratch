@@ -76,7 +76,8 @@ pub fn follow(units: &[Unit<Reader>], unit: usize, value: &AttributeValue<Reader
     let (unit, offset) = match value {
         AttributeValue::UnitRef(offset) => (unit, *offset),
         AttributeValue::DebugInfoRef(offset) => {
-            let found = units.iter().enumerate().find_map(|(i, u)| Some((i, offset.to_unit_offset(&u.header)?)))?;
+            let found =
+                units.iter().enumerate().find_map(|(i, u)| Some((i, offset.to_unit_offset(&u.header)?)))?;
             // `to_unit_offset` accepts what lies behind the unit too, so check that it's inside.
             (found.0, found.1)
         }
@@ -86,13 +87,20 @@ pub fn follow(units: &[Unit<Reader>], unit: usize, value: &AttributeValue<Reader
 }
 
 /// An attribute of this entry, or of the one that it's a copy of.
-pub fn attribute(units: &[Unit<Reader>], unit: usize, die: &Die, name: gimli::DwAt) -> Option<(usize, AttributeValue<Reader>)> {
+pub fn attribute(
+    units: &[Unit<Reader>],
+    unit: usize,
+    die: &Die,
+    name: gimli::DwAt,
+) -> Option<(usize, AttributeValue<Reader>)> {
     let mut at = (unit, die.clone());
     for _ in 0..8 {
         if let Some(value) = at.1.attr_value(name) {
             return Some((at.0, value));
         }
-        let next = at.1.attr_value(gimli::DW_AT_abstract_origin).or_else(|| at.1.attr_value(gimli::DW_AT_specification))?;
+        let next =
+            at.1.attr_value(gimli::DW_AT_abstract_origin)
+                .or_else(|| at.1.attr_value(gimli::DW_AT_specification))?;
         at = follow(units, at.0, &next)?;
     }
     None // damaged: they refer to each other in a circle
@@ -141,11 +149,20 @@ impl Lines {
     }
 
     // ANCHOR: read_table
-    fn read_table(&mut self, dwarf: &Dwarf<Reader>, unit: &Unit<Reader>, pieces: &mut Vec<Vec<Row>>) -> gimli::Result<()> {
+    fn read_table(
+        &mut self,
+        dwarf: &Dwarf<Reader>,
+        unit: &Unit<Reader>,
+        pieces: &mut Vec<Vec<Row>>,
+    ) -> gimli::Result<()> {
         let Some(program) = unit.line_program.clone() else { return Ok(()) };
         let first = self.files.len() as u32;
         let header = program.header().clone();
-        let comp_dir = unit.comp_dir.as_ref().and_then(|d| Some(d.to_string_lossy().ok()?.into_owned())).unwrap_or_default();
+        let comp_dir = unit
+            .comp_dir
+            .as_ref()
+            .and_then(|d| Some(d.to_string_lossy().ok()?.into_owned()))
+            .unwrap_or_default();
         for i in 0..=header.file_names().len() as u64 {
             let mut path = PathBuf::from(&comp_dir);
             if let Some(file) = header.file(i) {
@@ -159,7 +176,8 @@ impl Lines {
         let mut rows = program.rows();
         let mut piece: Vec<Row> = Vec::new();
         while let Some((_, row)) = rows.next_row()? {
-            let file = (row.file_index() <= header.file_names().len() as u64).then(|| first + row.file_index() as u32);
+            let file = (row.file_index() <= header.file_names().len() as u64)
+                .then(|| first + row.file_index() as u32);
             let end = row.end_sequence();
             piece.push(Row {
                 addr: row.address(),
@@ -175,7 +193,13 @@ impl Lines {
     }
     // ANCHOR_END: read_table
 
-    fn read_functions(&mut self, dwarf: &Dwarf<Reader>, units: &[Unit<Reader>], number: usize, first_files: &[u32]) -> gimli::Result<()> {
+    fn read_functions(
+        &mut self,
+        dwarf: &Dwarf<Reader>,
+        units: &[Unit<Reader>],
+        number: usize,
+        first_files: &[u32],
+    ) -> gimli::Result<()> {
         let (unit, first_file) = (&units[number], first_files[number]);
         let mut optimized = false;
         let mut around: Vec<(isize, usize)> = Vec::new(); // the functions that we're inside of: depth in the tree, and index
@@ -185,7 +209,10 @@ impl Lines {
             match die.tag() {
                 gimli::DW_TAG_compile_unit => {
                     // "GNU C23 16.2.1 -mtune=generic -march=x86-64 -g -O2"
-                    let producer = die.attr_value(gimli::DW_AT_producer).and_then(|v| text(dwarf, unit, v)).unwrap_or_default();
+                    let producer = die
+                        .attr_value(gimli::DW_AT_producer)
+                        .and_then(|v| text(dwarf, unit, v))
+                        .unwrap_or_default();
                     optimized = producer.split(' ').any(|w| w.starts_with("-O") && w != "-O0");
                 }
                 gimli::DW_TAG_subprogram | gimli::DW_TAG_inlined_subroutine => {
@@ -197,7 +224,8 @@ impl Lines {
                         }
                     }
                     let inlined = die.tag() == gimli::DW_TAG_inlined_subroutine;
-                    let file = small(die.attr_value(gimli::DW_AT_call_file)).map_or(NO_FILE, |f| first_file.saturating_add(f));
+                    let file = small(die.attr_value(gimli::DW_AT_call_file))
+                        .map_or(NO_FILE, |f| first_file.saturating_add(f));
                     let start = match (die.attr_value(gimli::DW_AT_entry_pc), ranges.first()) {
                         (Some(AttributeValue::Addr(entry)), Some(_)) => entry,
                         (Some(AttributeValue::Addr(entry)), None) if inlined && entry != 0 => entry, // see repair_beginnings
@@ -214,12 +242,16 @@ impl Lines {
                         declared: (|| {
                             let (_, line) = attribute(units, number, die, gimli::DW_AT_decl_line)?;
                             let (unit, file) = attribute(units, number, die, gimli::DW_AT_decl_file)?;
-                            Some((first_files.get(unit)?.checked_add(small(Some(file))?)?, small(Some(line))?))
+                            Some((
+                                first_files.get(unit)?.checked_add(small(Some(file))?)?,
+                                small(Some(line))?,
+                            ))
                         })(),
                         unit: number,
                         die: die.offset(),
                         optimized,
-                        inlined_at: inlined.then(|| (file, small(die.attr_value(gimli::DW_AT_call_line)).unwrap_or(0))),
+                        inlined_at: inlined
+                            .then(|| (file, small(die.attr_value(gimli::DW_AT_call_line)).unwrap_or(0))),
                         parent,
                         depth: parent.and_then(|p| self.functions.get(p)).map_or(0, |p| p.depth + 1),
                     });
@@ -244,7 +276,11 @@ impl Lines {
         }
         // Several rows can have the same address. The last one counts, but one that begins a statement is better.
         let same = self.rows[..after].iter().rev().take_while(|r| r.addr == row.addr);
-        let row = if row.is_stmt { row } else { same.copied().find(|r| r.is_stmt && r.file != NO_FILE && r.line != 0).unwrap_or(row) };
+        let row = if row.is_stmt {
+            row
+        } else {
+            same.copied().find(|r| r.is_stmt && r.file != NO_FILE && r.line != 0).unwrap_or(row)
+        };
         let end = self.rows.get(after).map_or(u64::MAX, |r| r.addr);
         Some(Line { file: row.file, line: row.line, start: row.addr, end, is_stmt: row.is_stmt })
     }
@@ -262,15 +298,30 @@ impl Lines {
             }
             all
         };
-        let deepest = |covers: &dyn Fn(&Function) -> bool| self.functions.iter().filter(|f| covers(f)).max_by_key(|f| f.depth);
+        let deepest = |covers: &dyn Fn(&Function) -> bool| {
+            self.functions.iter().filter(|f| covers(f)).max_by_key(|f| f.depth)
+        };
         let sure = deepest(&|f| f.contains(addr));
         // A repaired beginning only counts inside of the function that surely covers this address. If there are several,
         // the line decides: it belongs to the function that's written closest above it.
         let best = sure.map(|s| {
-            let within = |f: &&Function| f.maybe.is_some_and(|(low, high)| (low..high).contains(&addr)) && chain(f).contains(&(s as *const Function));
+            let within = |f: &&Function| {
+                f.maybe.is_some_and(|(low, high)| (low..high).contains(&addr))
+                    && chain(f).contains(&(s as *const Function))
+            };
             let Some(line) = self.line_at(addr) else { return s };
-            let distance = |f: &&Function| f.declared.filter(|(file, at)| *file == line.file && *at <= line.line).map(|(_, at)| line.line - at);
-            self.functions.iter().filter(within).chain([s]).filter(|f| distance(f).is_some()).min_by_key(|f| (distance(f), usize::MAX - f.depth)).unwrap_or(s)
+            let distance = |f: &&Function| {
+                f.declared
+                    .filter(|(file, at)| *file == line.file && *at <= line.line)
+                    .map(|(_, at)| line.line - at)
+            };
+            self.functions
+                .iter()
+                .filter(within)
+                .chain([s])
+                .filter(|f| distance(f).is_some())
+                .min_by_key(|f| (distance(f), usize::MAX - f.depth))
+                .unwrap_or(s)
         });
         let mut found = Vec::new();
         let mut next = best;
@@ -331,7 +382,12 @@ impl Lines {
 
     /// Every line that has code, for the tests.
     pub fn all_lines(&self) -> Vec<(u32, u32)> {
-        let mut all: Vec<_> = self.rows.iter().filter(|r| r.is_stmt && r.file != NO_FILE && r.line != 0).map(|r| (r.file, r.line)).collect();
+        let mut all: Vec<_> = self
+            .rows
+            .iter()
+            .filter(|r| r.is_stmt && r.file != NO_FILE && r.line != 0)
+            .map(|r| (r.file, r.line))
+            .collect();
         all.sort();
         all.dedup();
         all

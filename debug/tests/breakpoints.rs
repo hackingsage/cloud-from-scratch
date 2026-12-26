@@ -31,7 +31,11 @@ fn stops_every_time() {
 fn hidden() {
     let (path, add) = fixed("loop");
     let look = [format!("memory {add:#x} 8"), format!("disassemble {add:#x}")];
-    let out = session(&path, &[], &["start", &look[0], &look[1], &format!("break *{add:#x}"), &look[0], &look[1], "delete 1"]);
+    let out = session(
+        &path,
+        &[],
+        &["start", &look[0], &look[1], &format!("break *{add:#x}"), &look[0], &look[1], "delete 1"],
+    );
     let with_address = format!("{add:#x}:");
     let bytes = out.lines_with(&with_address);
     assert_eq!(bytes.len(), 2, "{}", out.all());
@@ -126,7 +130,20 @@ fn code_is_restored() {
 #[test]
 fn bad_places() {
     let (path, add) = fixed("loop");
-    let out = session(&path, &[], &["start", "break *0x10", "break *zzz", "break", "delete 7", "breakpoints", &format!("break *{add:#x}"), "c"]);
+    let out = session(
+        &path,
+        &[],
+        &[
+            "start",
+            "break *0x10",
+            "break *zzz",
+            "break",
+            "delete 7",
+            "breakpoints",
+            &format!("break *{add:#x}"),
+            "c",
+        ],
+    );
     assert_eq!(out.stderr.matches("error: ").count(), 4, "{}", out.all());
     out.has("stopped at breakpoint 1");
 }

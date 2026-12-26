@@ -9,7 +9,8 @@ use debug::place::Place;
 #[test]
 fn lost_registers_are_unknown() {
     let folder = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/programs/");
-    let path = program("deep", &["-O2", &format!("{folder}deep_middle.c"), &format!("{folder}deep_bottom.c")]);
+    let path =
+        program("deep", &["-O2", &format!("{folder}deep_middle.c"), &format!("{folder}deep_bottom.c")]);
     let mut d = Debugger::new(path, Vec::new(), Vec::new(), true);
     d.add_point(Place::parse("bottom").unwrap()).unwrap();
     d.start().unwrap();

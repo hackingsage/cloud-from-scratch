@@ -38,7 +38,9 @@ fn frames(out: &Output) -> Vec<String> {
 }
 
 fn compare(path: &PathBuf, places: &[&str]) {
-    let script = format!("{FRAMES}\nfor p in {places:?}:\n    gdb.execute('break ' + p, to_string=True)\ngdb.execute('handle SIGUSR1 nostop noprint pass', to_string=True)\nalive = go('run')\nwhile alive:\n    say(frames())\n    alive = go('continue')\n");
+    let script = format!(
+        "{FRAMES}\nfor p in {places:?}:\n    gdb.execute('break ' + p, to_string=True)\ngdb.execute('handle SIGUSR1 nostop noprint pass', to_string=True)\nalive = go('run')\nwhile alive:\n    say(frames())\n    alive = go('continue')\n"
+    );
     let theirs: Vec<String> = gdb(path, &[], &script).lines().map(String::from).collect();
     assert!(!theirs.is_empty());
     let mut commands: Vec<String> = places.iter().map(|p| format!("break {p}")).collect();
@@ -81,7 +83,9 @@ fn through_a_signal() {
 fn at_every_instruction() {
     for flags in [&["-O0"][..], &["-O2"]] {
         let path = deep(flags);
-        let script = format!("{FRAMES}\ngdb.execute('break middle', to_string=True)\ngo('run')\ngdb.execute('delete')\nfor i in range(150):\n    say(frames())\n    go('stepi')\n");
+        let script = format!(
+            "{FRAMES}\ngdb.execute('break middle', to_string=True)\ngo('run')\ngdb.execute('delete')\nfor i in range(150):\n    say(frames())\n    go('stepi')\n"
+        );
         let theirs: Vec<String> = gdb(&path, &[], &script).lines().map(String::from).collect();
         let mut commands = vec!["break middle", "run", "delete 1"];
         for _ in 0..150 {

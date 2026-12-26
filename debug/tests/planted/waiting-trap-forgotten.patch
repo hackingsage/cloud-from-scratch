@@ -1,6 +1,6 @@
 --- a/src/process.rs
 +++ b/src/process.rs
-@@ -478,7 +478,7 @@
+@@ -517,7 +517,7 @@
                  }
                  self.go_on(tid);
              }

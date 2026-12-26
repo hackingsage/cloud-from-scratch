@@ -1,6 +1,6 @@
 --- a/src/debugger.rs
 +++ b/src/debugger.rs
-@@ -255,7 +255,7 @@
+@@ -305,7 +305,7 @@
      // ANCHOR: spots
      pub fn spots(&self, addr: u64, caller: bool) -> Vec<Spot> {
          let Some((l, at)) = self.images.find(addr) else { return vec![Spot::default()] };

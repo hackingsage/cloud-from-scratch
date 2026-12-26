@@ -1,6 +1,6 @@
 --- a/src/process.rs
 +++ b/src/process.rs
-@@ -518,7 +518,6 @@
+@@ -557,7 +557,6 @@
              let signal = if status >> 16 == 0 { libc::WSTOPSIG(status) } else { 0 };
              let _ = ptrace(libc::PTRACE_CONT, tid, 0, signal as u64);
          }

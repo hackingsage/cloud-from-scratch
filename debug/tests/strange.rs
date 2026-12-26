@@ -15,9 +15,18 @@ fn ask_everything(image: &Image) -> usize {
             answers += image.lines.addresses_of(&name, line).is_some() as usize;
         }
     }
-    let addresses: Vec<u64> = image.lines.functions.iter().take(200).flat_map(|f| f.ranges.clone()).flat_map(|(low, high)| [low, low.wrapping_add(5), high.wrapping_sub(1), high]).collect();
+    let addresses: Vec<u64> = image
+        .lines
+        .functions
+        .iter()
+        .take(200)
+        .flat_map(|f| f.ranges.clone())
+        .flat_map(|(low, high)| [low, low.wrapping_add(5), high.wrapping_sub(1), high])
+        .collect();
     for &a in &addresses {
-        answers += image.lines.line_at(a).is_some() as usize + image.lines.functions_at(a).len() + image.symbol_at(a).is_some() as usize;
+        answers += image.lines.line_at(a).is_some() as usize
+            + image.lines.functions_at(a).len()
+            + image.symbol_at(a).is_some() as usize;
     }
     let names = image.names();
     answers + names.structs.len() + names.variables.len()
@@ -37,8 +46,20 @@ fn damaged_files() {
     let flags: [&[&str]; 3] = [&["-O0"], &["-O2"], &["-O1", "-gdwarf-4"]];
     let (mut useful, mut lightly) = (0, 0);
     for (n, flags) in flags.iter().enumerate() {
-        let good = std::fs::read(program("types", &[*flags, &[concat!(env!("CARGO_MANIFEST_DIR"), "/tests/programs/types_other.c")]].concat())).unwrap();
-        let sections: Vec<(u64, u64)> = object::File::parse(&*good).unwrap().sections().filter(|s| s.name().is_ok_and(|n| n.starts_with(".debug") || n.starts_with(".eh_frame") || n == ".symtab")).filter_map(|s| s.file_range()).collect();
+        let good = std::fs::read(program(
+            "types",
+            &[*flags, &[concat!(env!("CARGO_MANIFEST_DIR"), "/tests/programs/types_other.c")]].concat(),
+        ))
+        .unwrap();
+        let sections: Vec<(u64, u64)> = object::File::parse(&*good)
+            .unwrap()
+            .sections()
+            .filter(|s| {
+                s.name()
+                    .is_ok_and(|n| n.starts_with(".debug") || n.starts_with(".eh_frame") || n == ".symtab")
+            })
+            .filter_map(|s| s.file_range())
+            .collect();
         assert!(sections.len() > 5);
         for seed in 1..=700u64 {
             let mut state = seed * 7919 + n as u64;
@@ -65,7 +86,10 @@ fn damaged_files() {
         }
     }
     println!("{useful} of {lightly} files with one damaged byte still have most of their information");
-    assert!(useful * 10 > lightly * 8, "a single damaged byte must not hide everything: {useful} of {lightly}");
+    assert!(
+        useful * 10 > lightly * 8,
+        "a single damaged byte must not hide everything: {useful} of {lightly}"
+    );
 }
 
 /// Runs programs whose debug information is damaged, with all commands. The code itself is intact.
@@ -74,7 +98,12 @@ fn damaged_and_running() {
     use object::{Object, ObjectSection};
     let path = program("shop", &["-O1"]);
     let good = std::fs::read(&path).unwrap();
-    let sections: Vec<(u64, u64)> = object::File::parse(&*good).unwrap().sections().filter(|s| s.name().is_ok_and(|n| n.starts_with(".debug") || n == ".eh_frame")).filter_map(|s| s.file_range()).collect();
+    let sections: Vec<(u64, u64)> = object::File::parse(&*good)
+        .unwrap()
+        .sections()
+        .filter(|s| s.name().is_ok_and(|n| n.starts_with(".debug") || n == ".eh_frame"))
+        .filter_map(|s| s.file_range())
+        .collect();
     for seed in 1..=150u64 {
         let mut state = seed * 104729;
         let mut bytes = good.clone();
@@ -85,7 +114,25 @@ fn damaged_and_running() {
         let damaged = path.with_extension(format!("damaged{seed}"));
         std::fs::write(&damaged, &bytes).unwrap();
         std::fs::set_permissions(&damaged, std::os::unix::fs::PermissionsExt::from_mode(0o755)).unwrap();
-        let out = session(&damaged, &[], &["break sum", "run", "backtrace", "locals", "print *cart", "print total", "next", "step", "finish", "frame 1", "locals", "c", "c"]);
+        let out = session(
+            &damaged,
+            &[],
+            &[
+                "break sum",
+                "run",
+                "backtrace",
+                "locals",
+                "print *cart",
+                "print total",
+                "next",
+                "step",
+                "finish",
+                "frame 1",
+                "locals",
+                "c",
+                "c",
+            ],
+        );
         std::fs::remove_file(&damaged).unwrap();
         assert!(!out.stderr.contains("panicked"), "seed {seed}\n{}", out.all());
         assert_eq!(out.code, Some(0), "seed {seed}\n{}", out.all());
@@ -112,12 +159,17 @@ fn compiled_again_while_it_runs() {
     let path = program("loop", &["-O0", "-DFIRST"]);
     let copy = path.with_extension("copy");
     std::fs::copy(&path, &copy).unwrap();
-    let mut target = std::process::Command::new(&copy).arg("wait").stdout(std::process::Stdio::null()).spawn().unwrap();
+    let mut target =
+        std::process::Command::new(&copy).arg("wait").stdout(std::process::Stdio::null()).spawn().unwrap();
     std::thread::sleep(Duration::from_millis(100));
     std::fs::remove_file(&copy).unwrap();
     std::fs::copy(program("shop", &[]), &copy).unwrap();
     let mut child = debug().args(["-p", &target.id().to_string()]).spawn().unwrap();
-    std::io::Write::write_all(&mut child.stdin.take().unwrap(), b"break add\nc\nbacktrace\ndelete 1\ndetach\n").unwrap();
+    std::io::Write::write_all(
+        &mut child.stdin.take().unwrap(),
+        b"break add\nc\nbacktrace\ndelete 1\ndetach\n",
+    )
+    .unwrap();
     let out = finish(child);
     out.has("add (n=1) at loop.c:6");
     out.has("#1  main (argc=2");
@@ -132,7 +184,15 @@ fn source_is_newer() {
     let source = folder.join("fresh.c");
     std::fs::copy(concat!(env!("CARGO_MANIFEST_DIR"), "/tests/programs/shop.c"), &source).unwrap();
     let path = folder.join("fresh");
-    assert!(std::process::Command::new("gcc").args(["-g", "-o"]).arg(&path).arg(&source).status().unwrap().success());
+    assert!(
+        std::process::Command::new("gcc")
+            .args(["-g", "-o"])
+            .arg(&path)
+            .arg(&source)
+            .status()
+            .unwrap()
+            .success()
+    );
     std::thread::sleep(Duration::from_millis(20));
     std::fs::write(&source, "// something else\n").unwrap();
     let out = session(&path, &[], &["break main", "run", "next"]);

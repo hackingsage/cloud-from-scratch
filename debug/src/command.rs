@@ -50,7 +50,12 @@ impl Session {
 
     pub fn greet(&mut self) {
         if let Ok(p) = self.dbg.process() {
-            println!("joined process {}, {} thread{}", p.pid, p.threads.len(), if p.threads.len() == 1 { "" } else { "s" });
+            println!(
+                "joined process {}, {} thread{}",
+                p.pid,
+                p.threads.len(),
+                if p.threads.len() == 1 { "" } else { "s" }
+            );
         }
     }
 
@@ -109,7 +114,10 @@ impl Session {
             Some("break") => {
                 let point = self.dbg.add_point(Place::parse(rest)?)?;
                 if point.addrs.is_empty() {
-                    println!("breakpoint {}: {} isn't in the program itself. I'll look again when its libraries are loaded", point.number, point.place);
+                    println!(
+                        "breakpoint {}: {} isn't in the program itself. I'll look again when its libraries are loaded",
+                        point.number, point.place
+                    );
                 } else {
                     println!("breakpoint {} at {}", point.number, point.text);
                 }
@@ -161,7 +169,8 @@ impl Session {
                 self.show_source(&v.spot);
             }
             Some("threads") => {
-                let list: Vec<_> = self.dbg.process()?.threads.iter().map(|(&tid, t)| (t.number, tid)).collect();
+                let list: Vec<_> =
+                    self.dbg.process()?.threads.iter().map(|(&tid, t)| (t.number, tid)).collect();
                 for (number, tid) in list {
                     let mark = if tid == self.dbg.current { '*' } else { ' ' };
                     let place = match self.dbg.views(tid) {
@@ -173,7 +182,9 @@ impl Session {
             }
             Some("thread") => {
                 let n = number(rest)? as usize;
-                let Some((&tid, _)) = self.dbg.process()?.threads.iter().find(|(_, t)| t.number == n) else { fail!("there's no thread {n}") };
+                let Some((&tid, _)) = self.dbg.process()?.threads.iter().find(|(_, t)| t.number == n) else {
+                    fail!("there's no thread {n}")
+                };
                 self.dbg.current = tid;
                 self.dbg.selected = 0;
                 let view = self.dbg.view()?;
@@ -186,18 +197,25 @@ impl Session {
                 }
             }
             Some("memory") => {
-                let Some((addr, count)) = rest.split_once(char::is_whitespace) else { fail!("usage: memory ADDRESS COUNT") };
+                let Some((addr, count)) = rest.split_once(char::is_whitespace) else {
+                    fail!("usage: memory ADDRESS COUNT")
+                };
                 let addr = self.address(addr)?;
                 let mut bytes = vec![0; number(count.trim())?.min(1 << 20) as usize];
                 self.dbg.process()?.read(addr, &mut bytes)?;
                 for (i, row) in bytes.chunks(16).enumerate() {
                     let hex: Vec<String> = row.iter().map(|b| format!("{b:02x}")).collect();
-                    let text: String = row.iter().map(|&b| if (32..127).contains(&b) { b as char } else { '.' }).collect();
+                    let text: String =
+                        row.iter().map(|&b| if (32..127).contains(&b) { b as char } else { '.' }).collect();
                     println!("{:#x}: {:<47}  {text}", addr.wrapping_add(i as u64 * 16), hex.join(" "));
                 }
             }
             Some("disassemble") => {
-                let addr = if rest.is_empty() { self.dbg.process()?.regs(self.dbg.current)?.rip } else { self.address(rest)? };
+                let addr = if rest.is_empty() {
+                    self.dbg.process()?.regs(self.dbg.current)?.rip
+                } else {
+                    self.address(rest)?
+                };
                 self.disassemble(addr, 10)?;
             }
             Some("process") => println!("process {}", self.dbg.process()?.pid),
@@ -247,9 +265,12 @@ impl Session {
 
     fn tell(&mut self, stop: Stop) {
         for (name, old, new) in self.dbg.silent_changes() {
-            println!("{name} changed from {old} to {new}, but not by an instruction of the program. The kernel can do that, for instance in `read`");
+            println!(
+                "{name} changed from {old} to {new}, but not by an instruction of the program. The kernel can do that, for instance in `read`"
+            );
         }
-        let number = self.dbg.process().ok().and_then(|p| p.threads.get(&self.dbg.current)).map_or(0, |t| t.number);
+        let number =
+            self.dbg.process().ok().and_then(|p| p.threads.get(&self.dbg.current)).map_or(0, |t| t.number);
         let what = match stop {
             Stop::Exited(code) => return println!("exited with code {code}"),
             Stop::Killed(signal) => return println!("killed by {}", signal_name(signal)),
@@ -295,7 +316,12 @@ impl Session {
             return format!("{name}{}", spot.place());
         }
         let arguments = self.dbg.values().map_or(Vec::new(), |values| {
-            values.variables(view).iter().filter(|v| v.argument).map(|v| format!("{}={}", v.name, values.show_short(&v.value))).collect()
+            values
+                .variables(view)
+                .iter()
+                .filter(|v| v.argument)
+                .map(|v| format!("{}={}", v.name, values.show_short(&v.value)))
+                .collect()
         });
         format!("{name} ({}) at {}", arguments.join(", "), spot.place())
     }
@@ -306,12 +332,22 @@ impl Session {
             return;
         }
         let Ok(source) = std::fs::read(&spot.file) else { return };
-        let newer = |l: &Loaded| l.image.path == spot.image && std::fs::metadata(&spot.file).and_then(|m| m.modified()).is_ok_and(|m| l.image.modified.is_some_and(|i| m > i));
+        let newer = |l: &Loaded| {
+            l.image.path == spot.image
+                && std::fs::metadata(&spot.file)
+                    .and_then(|m| m.modified())
+                    .is_ok_and(|m| l.image.modified.is_some_and(|i| m > i))
+        };
         if self.dbg.images.list.iter().any(newer) && self.warned.insert(spot.file.clone()) {
             println!("(careful: {} was changed after the program was built)", spot.file.display());
         }
         let source = String::from_utf8_lossy(&source);
-        for (i, text) in source.lines().enumerate().skip((spot.line as usize).saturating_sub(2)).take(2.min(spot.line as usize)) {
+        for (i, text) in source
+            .lines()
+            .enumerate()
+            .skip((spot.line as usize).saturating_sub(2))
+            .take(2.min(spot.line as usize))
+        {
             let mark = if i + 1 == spot.line as usize { "->" } else { "  " };
             println!("{mark} {:>4}  {text}", i + 1);
         }
@@ -320,7 +356,22 @@ impl Session {
 
 pub fn register_list(r: &Regs) -> [(&'static str, u64); 17] {
     [
-        ("rax", r.rax), ("rbx", r.rbx), ("rcx", r.rcx), ("rdx", r.rdx), ("rsi", r.rsi), ("rdi", r.rdi), ("rbp", r.rbp), ("rsp", r.rsp),
-        ("r8", r.r8), ("r9", r.r9), ("r10", r.r10), ("r11", r.r11), ("r12", r.r12), ("r13", r.r13), ("r14", r.r14), ("r15", r.r15), ("rip", r.rip),
+        ("rax", r.rax),
+        ("rbx", r.rbx),
+        ("rcx", r.rcx),
+        ("rdx", r.rdx),
+        ("rsi", r.rsi),
+        ("rdi", r.rdi),
+        ("rbp", r.rbp),
+        ("rsp", r.rsp),
+        ("r8", r.r8),
+        ("r9", r.r9),
+        ("r10", r.r10),
+        ("r11", r.r11),
+        ("r12", r.r12),
+        ("r13", r.r13),
+        ("r14", r.r14),
+        ("r15", r.r15),
+        ("rip", r.rip),
     ]
 }

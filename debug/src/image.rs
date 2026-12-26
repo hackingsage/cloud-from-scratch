@@ -7,9 +7,9 @@ use crate::process::Process;
 use crate::types::Names;
 use gimli::{EndianRcSlice, LittleEndian};
 use object::{Object, ObjectSection, ObjectSegment, ObjectSymbol};
+use std::cell::OnceCell;
 use std::os::unix::fs::MetadataExt;
 use std::path::{Path, PathBuf};
-use std::cell::OnceCell;
 use std::rc::Rc;
 
 pub type Reader = EndianRcSlice<LittleEndian>;
@@ -60,7 +60,10 @@ impl Image {
 
     pub fn from_bytes(bytes: &[u8]) -> Result<Image> {
         let file = object::File::parse(bytes).map_err(|_| Error("not a program that I can read".into()))?;
-        if file.architecture() != object::Architecture::X86_64 || file.format() != object::BinaryFormat::Elf || !file.is_64() {
+        if file.architecture() != object::Architecture::X86_64
+            || file.format() != object::BinaryFormat::Elf
+            || !file.is_64()
+        {
             fail!("not a 64-bit x86 program for Linux");
         }
         let section = |name: &str| -> Option<(u64, Reader)> {
@@ -91,8 +94,17 @@ impl Image {
         let mut symbols: Vec<Symbol> = file
             .symbols()
             .chain(file.dynamic_symbols())
-            .filter(|s| s.address() != 0 && matches!(s.kind(), object::SymbolKind::Text | object::SymbolKind::Data))
-            .filter_map(|s| Some(Symbol { addr: s.address(), size: s.size(), name: s.name().ok()?.into(), function: s.kind() == object::SymbolKind::Text }))
+            .filter(|s| {
+                s.address() != 0 && matches!(s.kind(), object::SymbolKind::Text | object::SymbolKind::Data)
+            })
+            .filter_map(|s| {
+                Some(Symbol {
+                    addr: s.address(),
+                    size: s.size(),
+                    name: s.name().ok()?.into(),
+                    function: s.kind() == object::SymbolKind::Text,
+                })
+            })
             .collect();
         symbols.sort_by_key(|s| s.addr);
         symbols.dedup_by(|a, b| a.addr == b.addr && a.name == b.name);
@@ -131,7 +143,12 @@ impl Image {
     pub fn symbol_at(&self, addr: u64) -> Option<(&Symbol, u64)> {
         let end = self.symbols.partition_point(|s| s.addr <= addr);
         // Several names can belong to one address, and some symbols have no size.
-        self.symbols[..end].iter().rev().take(16).map(|s| (s, addr - s.addr)).find(|(s, into)| *into < s.size.max(1))
+        self.symbols[..end]
+            .iter()
+            .rev()
+            .take(16)
+            .map(|s| (s, addr - s.addr))
+            .find(|(s, into)| *into < s.size.max(1))
     }
 }
 
@@ -157,11 +174,14 @@ impl Images {
 
     // ANCHOR: load
     pub fn load(p: &Process) -> Result<Images> {
-        let maps = std::fs::read_to_string(format!("/proc/{}/maps", p.pid)).map_err(|e| Error(format!("can't see what's loaded: {e}")))?;
+        let maps = std::fs::read_to_string(format!("/proc/{}/maps", p.pid))
+            .map_err(|e| Error(format!("can't see what's loaded: {e}")))?;
         // If somebody compiles the program again while it runs, Linux adds this to the name of the old file. That can
         // happen between any two of these lines.
         let undeleted = |name: &str| name.strip_suffix(" (deleted)").unwrap_or(name).to_string();
-        let program = undeleted(&std::fs::read_link(format!("/proc/{}/exe", p.pid)).unwrap_or_default().to_string_lossy());
+        let program = undeleted(
+            &std::fs::read_link(format!("/proc/{}/exe", p.pid)).unwrap_or_default().to_string_lossy(),
+        );
         let mut list: Vec<Loaded> = Vec::new();
         let mut last = "";
         for line in maps.lines() {
@@ -176,7 +196,9 @@ impl Images {
             let hex = |s: &str| u64::from_str_radix(s, 16).unwrap_or(0);
             let Some((low, high)) = range.split_once('-').map(|(a, b)| (hex(a), hex(b))) else { continue };
             if name == last {
-                if let Some(l) = list.last_mut().filter(|l| l.image.path.as_os_str() == undeleted(name).as_str()) {
+                if let Some(l) =
+                    list.last_mut().filter(|l| l.image.path.as_os_str() == undeleted(name).as_str())
+                {
                     l.high = high;
                 }
                 continue;
@@ -192,7 +214,9 @@ impl Images {
             } else if undeleted(name) == program {
                 // This link still leads to the right file if somebody has compiled the program again.
                 Image::open(Path::new(&format!("/proc/{}/exe", p.pid)), Path::new(&program))
-            } else if name.starts_with('/') && std::fs::metadata(name).is_ok_and(|m| m.ino().to_string() == inode) {
+            } else if name.starts_with('/')
+                && std::fs::metadata(name).is_ok_and(|m| m.ino().to_string() == inode)
+            {
                 Image::open(Path::new(name), Path::new(name))
             } else {
                 continue; // not a file, or not the same file any more

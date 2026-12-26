@@ -1,6 +1,6 @@
 --- a/src/process.rs
 +++ b/src/process.rs
-@@ -540,8 +540,7 @@
+@@ -579,8 +579,7 @@
                  let mut regs = self.regs(tid)?;
                  let addr = regs.rip.wrapping_sub(1); // the processor has already gone past the `int3`
                  if self.patches.contains_key(&addr) {

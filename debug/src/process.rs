@@ -29,7 +29,10 @@ pub enum Event {
     /// The processor saw a write to what this debug register watches.
     Watch(usize),
     /// The program is about to get this signal. It does get it when it goes on.
-    Signal { number: c_int, addr: Option<u64> },
+    Signal {
+        number: c_int,
+        addr: Option<u64>,
+    },
     /// The process is a different program now.
     Exec,
     Interrupted,
@@ -142,22 +145,32 @@ fn siginfo(tid: Tid) -> Option<libc::siginfo_t> {
 fn trap_waiting(tid: Tid) -> bool {
     let mut list: [libc::siginfo_t; 32] = unsafe { std::mem::zeroed() };
     let which = libc::ptrace_peeksiginfo_args { off: 0, flags: 0, nr: list.len() as i32 };
-    let count = ptrace(libc::PTRACE_PEEKSIGINFO, tid, &which as *const _ as u64, list.as_mut_ptr() as u64).unwrap_or(0);
+    let count = ptrace(libc::PTRACE_PEEKSIGINFO, tid, &which as *const _ as u64, list.as_mut_ptr() as u64)
+        .unwrap_or(0);
     list.iter().take(count as usize).any(|i| i.si_signo == libc::SIGTRAP)
 }
 // ANCHOR_END: trap_waiting
 
 fn open_mem(pid: Tid) -> Result<File> {
-    File::options().read(true).write(true).open(format!("/proc/{pid}/mem")).map_err(|e| Error(format!("can't open the program's memory: {e}")))
+    File::options()
+        .read(true)
+        .write(true)
+        .open(format!("/proc/{pid}/mem"))
+        .map_err(|e| Error(format!("can't open the program's memory: {e}")))
 }
 
 /// The leader of a process can end before the others. It's a zombie then, and will never stop again.
 fn is_zombie(tid: Tid) -> bool {
-    std::fs::read_to_string(format!("/proc/{tid}/stat")).is_ok_and(|s| s.rsplit(')').next().is_some_and(|r| r.trim_start().starts_with('Z')))
+    std::fs::read_to_string(format!("/proc/{tid}/stat"))
+        .is_ok_and(|s| s.rsplit(')').next().is_some_and(|r| r.trim_start().starts_with('Z')))
 }
 
 fn options(started: bool) -> u64 {
-    let mut o = libc::PTRACE_O_TRACECLONE | libc::PTRACE_O_TRACEFORK | libc::PTRACE_O_TRACEVFORK | libc::PTRACE_O_TRACEVFORKDONE | libc::PTRACE_O_TRACEEXEC;
+    let mut o = libc::PTRACE_O_TRACECLONE
+        | libc::PTRACE_O_TRACEFORK
+        | libc::PTRACE_O_TRACEVFORK
+        | libc::PTRACE_O_TRACEVFORKDONE
+        | libc::PTRACE_O_TRACEEXEC;
     if started {
         o |= libc::PTRACE_O_EXITKILL;
     }
@@ -183,7 +196,8 @@ impl Process {
     }
 
     fn add_thread(&mut self, tid: Tid) {
-        self.threads.insert(tid, Thread { number: self.next_number, running: false, deliver: 0, reported: None });
+        self.threads
+            .insert(tid, Thread { number: self.next_number, running: false, deliver: 0, reported: None });
         self.next_number += 1;
     }
 
@@ -191,18 +205,30 @@ impl Process {
 
     /// Starts a program. It has loaded itself, but not run a single instruction. `quiet` keeps it away from our input.
     // ANCHOR: start
-    pub fn start(program: &Path, args: &[OsString], env: &[(OsString, OsString)], quiet: bool) -> Result<Process> {
+    pub fn start(
+        program: &Path,
+        args: &[OsString],
+        env: &[(OsString, OsString)],
+        quiet: bool,
+    ) -> Result<Process> {
         // Everything that needs memory happens before the fork.
-        let c = |s: &OsStr| CString::new(s.as_bytes()).map_err(|_| Error("a zero byte in an argument".into()));
+        let c =
+            |s: &OsStr| CString::new(s.as_bytes()).map_err(|_| Error("a zero byte in an argument".into()));
         let path = c(program.as_os_str())?;
-        let argv = std::iter::once(Ok(path.clone())).chain(args.iter().map(|a| c(a))).collect::<Result<Vec<_>>>()?;
+        let argv =
+            std::iter::once(Ok(path.clone())).chain(args.iter().map(|a| c(a))).collect::<Result<Vec<_>>>()?;
         let mut vars: BTreeMap<OsString, OsString> = std::env::vars_os().collect();
         vars.extend(env.iter().cloned());
-        let envp = vars.iter().map(|(k, v)| c(&[k.as_os_str(), v.as_os_str()].join(OsStr::new("=")))).collect::<Result<Vec<_>>>()?;
-        let pointers = |list: &[CString]| list.iter().map(|s| s.as_ptr()).chain([std::ptr::null()]).collect::<Vec<_>>();
+        let envp = vars
+            .iter()
+            .map(|(k, v)| c(&[k.as_os_str(), v.as_os_str()].join(OsStr::new("="))))
+            .collect::<Result<Vec<_>>>()?;
+        let pointers =
+            |list: &[CString]| list.iter().map(|s| s.as_ptr()).chain([std::ptr::null()]).collect::<Vec<_>>();
         let (argv, envp) = (pointers(&argv), pointers(&envp));
 
-        let pid = Errno::result(unsafe { libc::fork() }).map_err(|e| Error(format!("can't start a process: {}", e.desc())))?;
+        let pid = Errno::result(unsafe { libc::fork() })
+            .map_err(|e| Error(format!("can't start a process: {}", e.desc())))?;
         if pid == 0 {
             unsafe {
                 libc::signal(libc::SIGPIPE, libc::SIG_DFL); // Rust ignores it, and a program would inherit that
@@ -217,16 +243,23 @@ impl Process {
             }
         }
         let mut status = 0;
-        while Errno::result(unsafe { libc::waitpid(pid, &mut status, libc::WUNTRACED) }) == Err(Errno::EINTR) {}
+        while Errno::result(unsafe { libc::waitpid(pid, &mut status, libc::WUNTRACED) }) == Err(Errno::EINTR)
+        {
+        }
         let mut p = Process::new(pid, true)?;
-        ptrace(libc::PTRACE_SEIZE, pid, 0, options(true)).map_err(|e| Error(format!("can't control the process: {}", e.desc())))?;
+        ptrace(libc::PTRACE_SEIZE, pid, 0, options(true))
+            .map_err(|e| Error(format!("can't control the process: {}", e.desc())))?;
         unsafe { libc::kill(pid, libc::SIGCONT) };
         p.add_thread(pid);
         loop {
             let (_, status) = wait_for(pid)?;
             if libc::WIFEXITED(status) {
                 p.ended = true;
-                fail!("can't start {}: {}", program.display(), Errno::from_raw(libc::WEXITSTATUS(status)).desc());
+                fail!(
+                    "can't start {}: {}",
+                    program.display(),
+                    Errno::from_raw(libc::WEXITSTATUS(status)).desc()
+                );
             }
             if !libc::WIFSTOPPED(status) {
                 p.ended = true;
@@ -251,7 +284,9 @@ impl Process {
         let mut held: Vec<Tid> = Vec::new();
         loop {
             let before = held.len(); // a thread may start others until we hold it, so look until there are no new ones
-            for entry in std::fs::read_dir(&tasks).map_err(|e| Error(format!("can't join {pid}: {e}")))?.flatten() {
+            for entry in
+                std::fs::read_dir(&tasks).map_err(|e| Error(format!("can't join {pid}: {e}")))?.flatten()
+            {
                 let Some(tid) = entry.file_name().to_str().and_then(|n| n.parse().ok()) else { continue };
                 if held.contains(&tid) {
                     continue;
@@ -426,7 +461,11 @@ impl Process {
                 self.ended = true;
                 self.threads.clear();
                 RUNNING.store(0, SeqCst);
-                return Ok(Some(if libc::WIFEXITED(status) { Event::Exited(libc::WEXITSTATUS(status)) } else { Event::Killed(libc::WTERMSIG(status)) }));
+                return Ok(Some(if libc::WIFEXITED(status) {
+                    Event::Exited(libc::WEXITSTATUS(status))
+                } else {
+                    Event::Killed(libc::WTERMSIG(status))
+                }));
             }
             return Ok((self.mode == Mode::Step(tid)).then_some(Event::ThreadExited));
         }
@@ -571,7 +610,9 @@ impl Process {
         }
         use libc::*;
         if matches!(number, SIGSEGV | SIGBUS | SIGILL | SIGFPE | SIGABRT | SIGTRAP | SIGSYS) {
-            let addr = info.filter(|_| code > 0 && code != SI_KERNEL && matches!(number, SIGSEGV | SIGBUS)).map(|i| unsafe { i.si_addr() } as u64);
+            let addr = info
+                .filter(|_| code > 0 && code != SI_KERNEL && matches!(number, SIGSEGV | SIGBUS))
+                .map(|i| unsafe { i.si_addr() } as u64);
             return Ok(Some(Event::Signal { number, addr }));
         }
         self.go_on(tid);
@@ -589,7 +630,9 @@ impl Process {
     }
 
     pub(crate) fn read_raw(&self, addr: u64, buf: &mut [u8]) -> Result<()> {
-        self.mem.read_exact_at(buf, addr).map_err(|_| Error(format!("can't read {} bytes at {addr:#x}", buf.len())))
+        self.mem
+            .read_exact_at(buf, addr)
+            .map_err(|_| Error(format!("can't read {} bytes at {addr:#x}", buf.len())))
     }
 
     pub(crate) fn write(&self, addr: u64, bytes: &[u8]) -> Result<()> {
@@ -604,14 +647,16 @@ impl Process {
 
     pub fn regs(&self, tid: Tid) -> Result<Regs> {
         let mut regs: Regs = unsafe { std::mem::zeroed() };
-        ptrace(libc::PTRACE_GETREGS, tid, 0, &mut regs as *mut _ as u64).map_err(|e| Error(format!("can't read the registers: {}", e.desc())))?;
+        ptrace(libc::PTRACE_GETREGS, tid, 0, &mut regs as *mut _ as u64)
+            .map_err(|e| Error(format!("can't read the registers: {}", e.desc())))?;
         Ok(regs)
     }
 
     /// xmm0 to xmm15
     pub fn vector_registers(&self, tid: Tid) -> Result<[u128; 16]> {
         let mut regs: libc::user_fpregs_struct = unsafe { std::mem::zeroed() };
-        ptrace(libc::PTRACE_GETFPREGS, tid, 0, &mut regs as *mut _ as u64).map_err(|e| Error(format!("can't read the registers: {}", e.desc())))?;
+        ptrace(libc::PTRACE_GETFPREGS, tid, 0, &mut regs as *mut _ as u64)
+            .map_err(|e| Error(format!("can't read the registers: {}", e.desc())))?;
         let mut all = [0; 16];
         for (value, four) in all.iter_mut().zip(regs.xmm_space.chunks_exact(4)) {
             *value = four.iter().rev().fold(0, |n, &part| n << 32 | part as u128);
@@ -620,7 +665,8 @@ impl Process {
     }
 
     pub fn set_regs(&self, tid: Tid, regs: &Regs) -> Result<()> {
-        ptrace(libc::PTRACE_SETREGS, tid, 0, regs as *const _ as u64).map_err(|e| Error(format!("can't change the registers: {}", e.desc())))?;
+        ptrace(libc::PTRACE_SETREGS, tid, 0, regs as *const _ as u64)
+            .map_err(|e| Error(format!("can't change the registers: {}", e.desc())))?;
         Ok(())
     }
 
@@ -649,7 +695,12 @@ impl Process {
             for (i, watch) in self.watches.iter().enumerate() {
                 let Some((addr, len)) = *watch else { continue };
                 set(i, addr)?;
-                let size = match len { 1 => 0b00, 2 => 0b01, 8 => 0b10, _ => 0b11 };
+                let size = match len {
+                    1 => 0b00,
+                    2 => 0b01,
+                    8 => 0b10,
+                    _ => 0b11,
+                };
                 control |= 1 << (i * 2); // on, for this thread
                 control |= (size << 2 | 0b01) << (16 + i * 4); // 0b01: stop at writes
             }
@@ -687,10 +738,25 @@ impl Drop for Process {
 pub fn signal_name(number: c_int) -> String {
     use libc::*;
     let known = [
-        (SIGHUP, "SIGHUP"), (SIGINT, "SIGINT"), (SIGQUIT, "SIGQUIT"), (SIGILL, "SIGILL"), (SIGTRAP, "SIGTRAP"),
-        (SIGABRT, "SIGABRT"), (SIGBUS, "SIGBUS"), (SIGFPE, "SIGFPE"), (SIGKILL, "SIGKILL"), (SIGUSR1, "SIGUSR1"),
-        (SIGSEGV, "SIGSEGV"), (SIGUSR2, "SIGUSR2"), (SIGPIPE, "SIGPIPE"), (SIGALRM, "SIGALRM"), (SIGTERM, "SIGTERM"),
+        (SIGHUP, "SIGHUP"),
+        (SIGINT, "SIGINT"),
+        (SIGQUIT, "SIGQUIT"),
+        (SIGILL, "SIGILL"),
+        (SIGTRAP, "SIGTRAP"),
+        (SIGABRT, "SIGABRT"),
+        (SIGBUS, "SIGBUS"),
+        (SIGFPE, "SIGFPE"),
+        (SIGKILL, "SIGKILL"),
+        (SIGUSR1, "SIGUSR1"),
+        (SIGSEGV, "SIGSEGV"),
+        (SIGUSR2, "SIGUSR2"),
+        (SIGPIPE, "SIGPIPE"),
+        (SIGALRM, "SIGALRM"),
+        (SIGTERM, "SIGTERM"),
         (SIGSYS, "SIGSYS"),
     ];
-    known.iter().find(|(n, _)| *n == number).map_or_else(|| format!("signal {number}"), |(_, name)| name.to_string())
+    known
+        .iter()
+        .find(|(n, _)| *n == number)
+        .map_or_else(|| format!("signal {number}"), |(_, name)| name.to_string())
 }

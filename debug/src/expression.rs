@@ -56,7 +56,12 @@ impl Context<'_> {
 }
 
 // ANCHOR: evaluate
-pub fn evaluate(expression: Expression<Reader>, encoding: Encoding, context: &Context, initial: Option<u64>) -> Result<Vec<Piece<Reader>>> {
+pub fn evaluate(
+    expression: Expression<Reader>,
+    encoding: Encoding,
+    context: &Context,
+    initial: Option<u64>,
+) -> Result<Vec<Piece<Reader>>> {
     let lost = || Error("its value is lost".into());
     let mut machine = expression.evaluation(encoding);
     machine.set_max_iterations(10_000); // a damaged one could run in circles
@@ -76,10 +81,18 @@ pub fn evaluate(expression: Expression<Reader>, encoding: Encoding, context: &Co
                 context.process.read(address, &mut bytes[..size.min(8) as usize])?;
                 machine.resume_with_memory(context.typed(base_type, &bytes)?)?
             }
-            EvaluationResult::RequiresBaseType(offset) => machine.resume_with_base_type(context.number_type(offset)?)?,
-            EvaluationResult::RequiresFrameBase => machine.resume_with_frame_base(context.frame_base.ok_or_else(lost)?)?,
-            EvaluationResult::RequiresCallFrameCfa => machine.resume_with_call_frame_cfa(context.cfa.ok_or_else(lost)?)?,
-            EvaluationResult::RequiresRelocatedAddress(address) => machine.resume_with_relocated_address(address.wrapping_add(context.bias))?,
+            EvaluationResult::RequiresBaseType(offset) => {
+                machine.resume_with_base_type(context.number_type(offset)?)?
+            }
+            EvaluationResult::RequiresFrameBase => {
+                machine.resume_with_frame_base(context.frame_base.ok_or_else(lost)?)?
+            }
+            EvaluationResult::RequiresCallFrameCfa => {
+                machine.resume_with_call_frame_cfa(context.cfa.ok_or_else(lost)?)?
+            }
+            EvaluationResult::RequiresRelocatedAddress(address) => {
+                machine.resume_with_relocated_address(address.wrapping_add(context.bias))?
+            }
             EvaluationResult::RequiresEntryValue(_) => return Err(lost()), // the register has been overwritten since the call
             EvaluationResult::RequiresTls(_) => fail!("each thread has its own, and I can't find those"),
             _ => fail!("described in a way that I don't know"),
@@ -89,11 +102,21 @@ pub fn evaluate(expression: Expression<Reader>, encoding: Encoding, context: &Co
 // ANCHOR_END: evaluate
 
 /// For expressions whose result is one plain number.
-pub fn evaluate_number(expression: Expression<Reader>, encoding: Encoding, context: &Context, initial: Option<u64>) -> Result<u64> {
+pub fn evaluate_number(
+    expression: Expression<Reader>,
+    encoding: Encoding,
+    context: &Context,
+    initial: Option<u64>,
+) -> Result<u64> {
     match evaluate(expression, encoding, context, initial)?.as_slice() {
         [Piece { location: gimli::Location::Address { address }, .. }] => Ok(*address),
         [Piece { location: gimli::Location::Value { value }, .. }] => Ok(value.to_u64(u64::MAX)?),
-        [Piece { location: gimli::Location::Register { register }, .. }] => context.registers.get(register.0 as usize).copied().flatten().ok_or(Error("its value is lost".into())),
+        [Piece { location: gimli::Location::Register { register }, .. }] => context
+            .registers
+            .get(register.0 as usize)
+            .copied()
+            .flatten()
+            .ok_or(Error("its value is lost".into())),
         _ => fail!("not a single number"),
     }
 }

@@ -8,7 +8,12 @@ fn no_hit_is_lost() {
     let mut commands = vec!["break tick", "run"];
     commands.extend(vec!["c"; 1600]);
     let out = session(&program("crowd", &[]), &[], &commands);
-    assert_eq!(out.lines_with("stopped at breakpoint 1").len(), 1600, "{}", &out.stdout[out.stdout.len().saturating_sub(2000)..]);
+    assert_eq!(
+        out.lines_with("stopped at breakpoint 1").len(),
+        1600,
+        "{}",
+        &out.stdout[out.stdout.len().saturating_sub(2000)..]
+    );
     out.has("hits 1600");
     out.has("exited with code 0");
     // Each thread must have come by 100 times.
@@ -44,7 +49,12 @@ fn next_in_the_crowd() {
     out.has("hits 1600");
     // One thread was followed all the time.
     let first = out.lines_with("stopped at breakpoint 1")[0].split(' ').nth(1).unwrap().to_string();
-    assert_eq!(out.lines_with(" stopped: ").iter().filter(|l| l.starts_with(&format!("thread {first} "))).count(), 50, "{}", out.all());
+    assert_eq!(
+        out.lines_with(" stopped: ").iter().filter(|l| l.starts_with(&format!("thread {first} "))).count(),
+        50,
+        "{}",
+        out.all()
+    );
 }
 
 #[test]
@@ -83,7 +93,11 @@ fn threads_come_and_go() {
 
 #[test]
 fn looks_at_another_thread() {
-    let out = session(&program("crowd", &[]), &[], &["break tick", "run", "threads", "thread 1", "backtrace", "thread 99"]);
+    let out = session(
+        &program("crowd", &[]),
+        &[],
+        &["break tick", "run", "threads", "thread 1", "backtrace", "thread 99"],
+    );
     out.has("* ");
     out.has("main (argc=1, argv=");
     out.has("no thread 99");
@@ -111,7 +125,11 @@ fn children_survive() {
 #[test]
 fn becomes_another_program() {
     let hello = program("hello", &[]);
-    let out = session(&program("becomes", &["-fPIE", "-pie"]), &[hello.to_str().unwrap()], &["break main", "break becomes.c:7", "break *0x10101010", "run", "c", "c", "backtrace", "c"]);
+    let out = session(
+        &program("becomes", &["-fPIE", "-pie"]),
+        &[hello.to_str().unwrap()],
+        &["break main", "break becomes.c:7", "break *0x10101010", "run", "c", "c", "backtrace", "c"],
+    );
     out.has("main (argc=2, argv=");
     out.has("the process is now ");
     out.has("main () at hello.c:4");

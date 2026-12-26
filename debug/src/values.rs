@@ -51,9 +51,13 @@ impl Values<'_> {
     pub fn variables(&self, view: &View) -> Vec<Variable> {
         let pc = if view.frame.caller { view.frame.pc.wrapping_sub(1) } else { view.frame.pc };
         let Some((loaded, at)) = self.images.find(pc) else { return Vec::new() };
-        let Some(image) = self.images.list.iter().position(|l| std::ptr::eq(l, loaded)) else { return Vec::new() };
+        let Some(image) = self.images.list.iter().position(|l| std::ptr::eq(l, loaded)) else {
+            return Vec::new();
+        };
         let functions = loaded.image.lines.functions_at(at);
-        let (Some(function), Some(real)) = (functions.get(view.depth), functions.last()) else { return Vec::new() };
+        let (Some(function), Some(real)) = (functions.get(view.depth), functions.last()) else {
+            return Vec::new();
+        };
         let unit = &loaded.image.units[function.unit];
 
         let mut context = Context {
@@ -66,7 +70,8 @@ impl Values<'_> {
             bias: loaded.bias,
         };
         if let Ok(die) = unit.entry(real.die)
-            && let Some(expression) = self.expression(loaded, real.unit, die.attr_value(gimli::DW_AT_frame_base), at)
+            && let Some(expression) =
+                self.expression(loaded, real.unit, die.attr_value(gimli::DW_AT_frame_base), at)
         {
             context.frame_base = evaluate_number(expression, unit.encoding(), &context, None).ok();
         }
@@ -87,14 +92,20 @@ impl Values<'_> {
             skip_below = isize::MAX;
             match die.tag() {
                 gimli::DW_TAG_lexical_block if !covers(loaded, function.unit, die, at) => skip_below = depth,
-                gimli::DW_TAG_inlined_subroutine | gimli::DW_TAG_subprogram if depth > top => skip_below = depth,
+                gimli::DW_TAG_inlined_subroutine | gimli::DW_TAG_subprogram if depth > top => {
+                    skip_below = depth
+                }
                 gimli::DW_TAG_variable | gimli::DW_TAG_formal_parameter => {
-                    let Some(name) = name_of(&loaded.image.dwarf, &loaded.image.units, function.unit, die) else { continue };
+                    let Some(name) = name_of(&loaded.image.dwarf, &loaded.image.units, function.unit, die)
+                    else {
+                        continue;
+                    };
                     if die.attr_value(gimli::DW_AT_declaration).is_some() {
                         continue; // `extern` inside of a function
                     }
                     let value = self.variable(image, function.unit, die, at, &context);
-                    let variable = Variable { name, value, argument: die.tag() == gimli::DW_TAG_formal_parameter };
+                    let variable =
+                        Variable { name, value, argument: die.tag() == gimli::DW_TAG_formal_parameter };
                     match blocks.iter_mut().find(|(d, _)| *d == depth) {
                         Some((_, list)) => list.push(variable),
                         None => blocks.push((depth, vec![variable])),
@@ -109,7 +120,13 @@ impl Values<'_> {
     // ANCHOR_END: variables
 
     /// The expression that's valid at this address. In optimised code, there's a list of them.
-    fn expression(&self, loaded: &Loaded, unit: usize, value: Option<AttributeValue<Reader>>, at: u64) -> Option<gimli::Expression<Reader>> {
+    fn expression(
+        &self,
+        loaded: &Loaded,
+        unit: usize,
+        value: Option<AttributeValue<Reader>>,
+        at: u64,
+    ) -> Option<gimli::Expression<Reader>> {
         let value = value?;
         if let Some(e) = value.exprloc_value() {
             return Some(e);
@@ -133,12 +150,17 @@ impl Values<'_> {
             // The compiler found out that it always has this value, and never stores it.
             let number = constant.sdata_value().map(|n| n as u64).or(constant.udata_value());
             return match (number, constant) {
-                (Some(n), _) if size <= 8 => Value { ty, at: Where::Bytes(known(&n.to_le_bytes()[..size as usize])), bits: None },
+                (Some(n), _) if size <= 8 => {
+                    Value { ty, at: Where::Bytes(known(&n.to_le_bytes()[..size as usize])), bits: None }
+                }
                 (_, AttributeValue::Block(b)) => Value { ty, at: Where::Bytes(known(b.bytes())), bits: None },
                 _ => gone("optimized out"),
             };
         }
-        let Some(expression) = self.expression(loaded, unit, die.attr_value(gimli::DW_AT_location), at) else { return gone("optimized out") };
+        let Some(expression) = self.expression(loaded, unit, die.attr_value(gimli::DW_AT_location), at)
+        else {
+            return gone("optimized out");
+        };
         match evaluate(expression, units[unit].encoding(), context, None) {
             Ok(pieces) => Value { ty, at: self.assemble(&pieces, size as usize, context), bits: None },
             Err(e) if e.to_string().contains("each thread") => gone(&e.to_string()),
@@ -177,7 +199,11 @@ impl Values<'_> {
             bytes.extend(part);
         }
         bytes.resize(size, None);
-        if bytes.iter().all(|b| b.is_none()) { Where::Gone("optimized out".into()) } else { Where::Bytes(bytes) }
+        if bytes.iter().all(|b| b.is_none()) {
+            Where::Gone("optimized out".into())
+        } else {
+            Where::Bytes(bytes)
+        }
     }
     // ANCHOR_END: assemble
 
@@ -203,11 +229,26 @@ impl Values<'_> {
         }
         let Some((image, unit, offset)) = best else {
             let symbol = self.images.list.iter().any(|l| l.image.symbols.iter().any(|s| &*s.name == name));
-            fail!("{}", if symbol { format!("nothing says what type {name} has") } else { format!("there's no variable {name:?} here") });
+            fail!(
+                "{}",
+                if symbol {
+                    format!("nothing says what type {name} has")
+                } else {
+                    format!("there's no variable {name:?} here")
+                }
+            );
         };
         let loaded = &self.images.list[image];
         let die = loaded.image.units[unit].entry(offset)?;
-        let context = Context { process: self.process, registers: &[None; 17], vectors: None, unit: Some(&loaded.image.units[unit]), cfa: None, frame_base: None, bias: loaded.bias };
+        let context = Context {
+            process: self.process,
+            registers: &[None; 17],
+            vectors: None,
+            unit: Some(&loaded.image.units[unit]),
+            cfa: None,
+            frame_base: None,
+            bias: loaded.bias,
+        };
         Ok(self.variable(image, unit, &die, 0, &context))
     }
 
@@ -219,7 +260,9 @@ impl Values<'_> {
         let mut v = self.named(view, &path.name)?;
         for step in &path.steps {
             v = match (step, self.images.kind(v.ty)) {
-                (Step::Field(name), Kind::Struct { members, .. }) => self.field(&v, &members, name, 0).ok_or_else(|| Error(format!("there's no field {name:?} in it")))?,
+                (Step::Field(name), Kind::Struct { members, .. }) => self
+                    .field(&v, &members, name, 0)
+                    .ok_or_else(|| Error(format!("there's no field {name:?} in it")))?,
                 (Step::Field(name), Kind::Pointer(_)) => fail!("that's a pointer: use ->{name}"),
                 (Step::Field(name), _) => fail!("only a struct can have a field {name:?}"),
                 (Step::Index(i), Kind::Array { element, count }) => {
@@ -231,7 +274,11 @@ impl Values<'_> {
                 }
                 (Step::Index(i), Kind::Pointer(target)) => {
                     let base = self.pointer(&v)?;
-                    Value { ty: target, at: Where::Memory(base.wrapping_add(i.wrapping_mul(self.images.size(target)))), bits: None }
+                    Value {
+                        ty: target,
+                        at: Where::Memory(base.wrapping_add(i.wrapping_mul(self.images.size(target)))),
+                        bits: None,
+                    }
                 }
                 (Step::Index(_), _) => fail!("only an array or a pointer can have an index"),
                 (Step::Follow, Kind::Pointer(target)) => {
@@ -241,7 +288,9 @@ impl Values<'_> {
                         _ => Value { ty: target, at: Where::Memory(to), bits: None },
                     }
                 }
-                (Step::Follow, Kind::Array { element, .. }) => part(&v, Some(element), 0, self.images.size(Some(element))),
+                (Step::Follow, Kind::Array { element, .. }) => {
+                    part(&v, Some(element), 0, self.images.size(Some(element)))
+                }
                 (Step::Follow, _) => fail!("that isn't a pointer"),
             };
         }
@@ -284,7 +333,13 @@ impl Values<'_> {
                 self.process.read(*addr, &mut buf).map_err(|_| Error("unreadable".into()))?;
                 Ok(buf)
             }
-            Where::Bytes(b) => b.iter().take(size as usize).copied().collect::<Option<Vec<u8>>>().filter(|b| b.len() == size as usize).ok_or(Error("optimized out".into())),
+            Where::Bytes(b) => b
+                .iter()
+                .take(size as usize)
+                .copied()
+                .collect::<Option<Vec<u8>>>()
+                .filter(|b| b.len() == size as usize)
+                .ok_or(Error("optimized out".into())),
             Where::Gone(why) => fail!("{why}"),
         }
     }
@@ -336,7 +391,11 @@ impl Values<'_> {
                 let raw = self.number(v, size)?;
                 show_enum(if is_signed { signed(raw, size) } else { raw as i128 }, &names)
             }
-            Kind::Struct { .. } | Kind::Array { .. } if level >= MOST_LEVELS && !matches!(v.at, Where::Gone(_)) => "{...}".into(),
+            Kind::Struct { .. } | Kind::Array { .. }
+                if level >= MOST_LEVELS && !matches!(v.at, Where::Gone(_)) =>
+            {
+                "{...}".into()
+            }
             Kind::Struct { members, .. } => {
                 if let Where::Gone(why) = &v.at {
                     fail!("{why}");
@@ -355,10 +414,15 @@ impl Values<'_> {
                 }
                 let Some(count) = count else { fail!("an array whose size I don't know") };
                 if let Kind::Character { size: 1, .. } = self.images.kind(Some(element)) {
-                    return Ok(quoted(&self.bytes(&part(v, None, 0, count.min(MOST_TEXT)), count.min(MOST_TEXT))?, count > MOST_TEXT));
+                    return Ok(quoted(
+                        &self.bytes(&part(v, None, 0, count.min(MOST_TEXT)), count.min(MOST_TEXT))?,
+                        count > MOST_TEXT,
+                    ));
                 }
                 let size = self.images.size(Some(element));
-                let mut all: Vec<String> = (0..count.min(MOST_ELEMENTS)).map(|i| self.show_below(&part(v, Some(element), i * size, size), level + 1)).collect();
+                let mut all: Vec<String> = (0..count.min(MOST_ELEMENTS))
+                    .map(|i| self.show_below(&part(v, Some(element), i * size, size), level + 1))
+                    .collect();
                 if count > MOST_ELEMENTS {
                     all.push(format!("... {} more", count - MOST_ELEMENTS));
                 }
@@ -391,7 +455,11 @@ impl Values<'_> {
                 format!("{to:#x} {}", quoted(&text, true))
             }
             Kind::Function => {
-                let name = self.images.find(to).and_then(|(l, at)| l.image.symbol_at(at)).filter(|(s, into)| s.function && *into == 0);
+                let name = self
+                    .images
+                    .find(to)
+                    .and_then(|(l, at)| l.image.symbol_at(at))
+                    .filter(|(s, into)| s.function && *into == 0);
                 name.map_or(format!("{to:#x}"), |(s, _)| format!("{to:#x} <{}>", s.name))
             }
             _ => format!("{to:#x}"),
@@ -488,7 +556,11 @@ fn show_enum(n: i128, names: &[(i128, String)]) -> String {
 
 fn float(bytes: &[u8]) -> String {
     fn show<T: std::fmt::Display + std::fmt::LowerExp>(value: T, size: f64) -> String {
-        if size == 0.0 || !size.is_finite() || (1e-5..1e16).contains(&size.abs()) { format!("{value}") } else { format!("{value:e}") }
+        if size == 0.0 || !size.is_finite() || (1e-5..1e16).contains(&size.abs()) {
+            format!("{value}")
+        } else {
+            format!("{value:e}")
+        }
     }
     if let Ok(b) = <[u8; 4]>::try_from(bytes) {
         let f = f32::from_le_bytes(b);

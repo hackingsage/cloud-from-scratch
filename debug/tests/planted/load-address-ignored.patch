@@ -1,6 +1,6 @@
 --- a/src/image.rs
 +++ b/src/image.rs
-@@ -207,6 +207,6 @@
+@@ -231,6 +231,6 @@
  
      /// The file that an address belongs to, and the address as that file knows it.
      pub fn find(&self, addr: u64) -> Option<(&Loaded, u64)> {

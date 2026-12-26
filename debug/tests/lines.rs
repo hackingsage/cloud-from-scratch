@@ -2,7 +2,8 @@ mod common;
 use common::*;
 use std::path::Path;
 
-const BUILDS: [&[&str]; 4] = [&["-O0", "-no-pie"], &["-O0", "-fPIE", "-pie"], &["-O2", "-no-pie"], &["-O2", "-fPIE", "-pie"]];
+const BUILDS: [&[&str]; 4] =
+    [&["-O0", "-no-pie"], &["-O0", "-fPIE", "-pie"], &["-O2", "-no-pie"], &["-O2", "-fPIE", "-pie"]];
 
 /// Sets all these breakpoints in both debuggers, lets the program run to its end, and compares every stop.
 fn compare(path: &Path, places: &[String]) {
@@ -35,12 +36,24 @@ fn every_line_against_gdb() {
             let path = program(name, flags);
             // One at a time: if one is wrong, we want to know which.
             for line in 1..=last {
-                let source = std::fs::read_to_string(Path::new(env!("CARGO_MANIFEST_DIR")).join(format!("tests/programs/{name}.c"))).unwrap();
+                let source = std::fs::read_to_string(
+                    Path::new(env!("CARGO_MANIFEST_DIR")).join(format!("tests/programs/{name}.c")),
+                )
+                .unwrap();
                 let text = source.lines().nth(line - 1).unwrap_or("").trim();
-                if text.is_empty() || text.starts_with('#') || text.starts_with("//") || text.starts_with("static inline") || !text.starts_with(|c: char| c.is_ascii_alphabetic()) {
+                if text.is_empty()
+                    || text.starts_with('#')
+                    || text.starts_with("//")
+                    || text.starts_with("static inline")
+                    || !text.starts_with(|c: char| c.is_ascii_alphabetic())
+                {
                     continue; // both move on from here, but the message matters, and that has its own test
                 }
-                if ["struct", "static int total", "volatile", "int prices", "char *owner", "int count"].iter().any(|s| text.starts_with(s)) && !text.contains('(') {
+                if ["struct", "static int total", "volatile", "int prices", "char *owner", "int count"]
+                    .iter()
+                    .any(|s| text.starts_with(s))
+                    && !text.contains('(')
+                {
                     continue;
                 }
                 compare(&path, &[format!("{name}.c:{line}")]);
@@ -51,7 +64,11 @@ fn every_line_against_gdb() {
 
 #[test]
 fn moved_to_next_line() {
-    let out = session(&program("shop", &[]), &[], &["break shop.c:28", "break 28", "break shop.c:999", "break nowhere.c:1", "run"]);
+    let out = session(
+        &program("shop", &[]),
+        &[],
+        &["break shop.c:28", "break 28", "break shop.c:999", "break nowhere.c:1", "run"],
+    );
     out.has("breakpoint 1 at shop.c:29, because line 28 has no code");
     out.has("breakpoint 3: shop.c:999 isn't in the program itself");
     out.has("breakpoint 4: there's no nowhere.c:1 with code");

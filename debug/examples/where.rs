@@ -10,7 +10,11 @@ fn main() {
         let Ok(addr) = u64::from_str_radix(line.trim(), 16) else { continue };
         let names: Vec<&str> = image.lines.functions_at(addr).iter().map(|f| &*f.name).collect();
         let place = image.lines.line_at(addr).map_or("?".into(), |l| {
-            format!("{}:{}", image.lines.file(l.file).and_then(|p| p.file_name()).unwrap_or_default().to_string_lossy(), l.line)
+            format!(
+                "{}:{}",
+                image.lines.file(l.file).and_then(|p| p.file_name()).unwrap_or_default().to_string_lossy(),
+                l.line
+            )
         });
         println!("{addr:x} {place} {}", names.join("<"));
     }

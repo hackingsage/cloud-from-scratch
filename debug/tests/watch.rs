@@ -18,7 +18,12 @@ fn our_allocator() -> PathBuf {
     let alloc = concat!(env!("CARGO_MANIFEST_DIR"), "/../alloc");
     static ONCE: std::sync::Once = std::sync::Once::new();
     ONCE.call_once(|| {
-        let made = Command::new("make").args(["-C", alloc]).arg(format!("OUT={}", out.display())).arg(&library).output().unwrap();
+        let made = Command::new("make")
+            .args(["-C", alloc])
+            .arg(format!("OUT={}", out.display()))
+            .arg(&library)
+            .output()
+            .unwrap();
         assert!(made.status.success(), "{}", String::from_utf8_lossy(&made.stderr));
     });
     library
@@ -29,9 +34,37 @@ fn names_the_line() {
     if !available() {
         return;
     }
-    let out = session(&program("watched", &[]), &[], &["break marker", "run", "delete 1", "watch all.c", "watch all.s", "watch all.i", "watch all.l", "c", "c", "c", "c", "c", "c"]);
+    let out = session(
+        &program("watched", &[]),
+        &[],
+        &[
+            "break marker",
+            "run",
+            "delete 1",
+            "watch all.c",
+            "watch all.s",
+            "watch all.i",
+            "watch all.l",
+            "c",
+            "c",
+            "c",
+            "c",
+            "c",
+            "c",
+        ],
+    );
     out.has("thread 1 changed all.c: 0 '\\000' -> 120 'x'\n  main (argc=1, argv=");
-    for text in [") at watched.c:39", "all.s: 0 -> -2", ") at watched.c:40", "all.i: 0 -> 3", ") at watched.c:41", "all.l: 0 -> 4", ") at watched.c:42", "all.l: 4 -> 5", ") at watched.c:44"] {
+    for text in [
+        ") at watched.c:39",
+        "all.s: 0 -> -2",
+        ") at watched.c:40",
+        "all.i: 0 -> 3",
+        ") at watched.c:41",
+        "all.l: 0 -> 4",
+        ") at watched.c:42",
+        "all.l: 4 -> 5",
+        ") at watched.c:44",
+    ] {
         out.has(text);
     }
     out.lacks("all.l: 4 -> 4"); // written again, but not changed
@@ -43,7 +76,8 @@ fn in_another_thread() {
     if !available() {
         return;
     }
-    let out = session(&program("watched", &[]), &["thread"], &["break marker", "run", "watch all.i", "c", "c"]);
+    let out =
+        session(&program("watched", &[]), &["thread"], &["break marker", "run", "watch all.i", "c", "c"]);
     out.has("thread 2 changed all.i: 0 -> 77");
     out.has("writer (unused=0x0) at watched.c:12");
 }
@@ -53,7 +87,23 @@ fn refuses_what_it_cannot_do() {
     if !available() {
         return;
     }
-    let commands = ["watch all.i", "break marker", "run", "watch all", "watch many", "watch many[0]", "watch many[1]", "watch many[2]", "watch many[3]", "watch many[4]", "watch nobody", "delete 2", "watch many[4]", "breakpoints", "c"];
+    let commands = [
+        "watch all.i",
+        "break marker",
+        "run",
+        "watch all",
+        "watch many",
+        "watch many[0]",
+        "watch many[1]",
+        "watch many[2]",
+        "watch many[3]",
+        "watch many[4]",
+        "watch nobody",
+        "delete 2",
+        "watch many[4]",
+        "breakpoints",
+        "c",
+    ];
     let out = session(&program("watched", &[]), &[], &commands);
     out.has("isn't running");
     out.has("1, 2, 4 or 8 bytes");
@@ -67,7 +117,11 @@ fn local_is_dropped() {
     if !available() {
         return;
     }
-    let out = session(&program("watched", &[]), &[], &["break watched.c:18", "run", "delete 1", "watch mine", "c", "c", "breakpoints", "c"]);
+    let out = session(
+        &program("watched", &[]),
+        &[],
+        &["break watched.c:18", "run", "delete 1", "watch mine", "c", "c", "breakpoints", "c"],
+    );
     out.has("changed mine: 1 -> 6");
     out.has("mine is gone");
     out.lacks("6 -> "); // the next call uses the same memory, and that's another variable
@@ -79,7 +133,8 @@ fn written_by_the_kernel() {
     if !available() {
         return;
     }
-    let out = session(&program("watched", &[]), &["kernel"], &["break marker", "run", "watch buffer", "c", "c"]);
+    let out =
+        session(&program("watched", &[]), &["kernel"], &["break marker", "run", "watch buffer", "c", "c"]);
     out.has("buffer changed from \"\" to \"kernel\"");
     out.has("The kernel can do that");
 }
@@ -90,7 +145,12 @@ fn hunts_an_overflow() {
         return;
     }
     let preload = format!("LD_PRELOAD={}", our_allocator().display());
-    let out = session_with(&["-e", &preload], &program("overflow", &[]), &[], &["break add_item", "run", "print *cart", "watch cart->owner", "delete 1", "c", "backtrace", "c"]);
+    let out = session_with(
+        &["-e", &preload],
+        &program("overflow", &[]),
+        &[],
+        &["break add_item", "run", "print *cart", "watch cart->owner", "delete 1", "c", "backtrace", "c"],
+    );
     out.has("{prices = [0, 0, 0, 0], owner = 0x");
     out.has("changed cart->owner: 0x");
     out.has("  add_item (cart=0x");
@@ -104,7 +164,12 @@ fn hunts_a_use_after_free() {
         return;
     }
     let preload = format!("LD_PRELOAD={}", our_allocator().display());
-    let out = session_with(&["-e", &preload], &program("after_free", &[]), &[], &["break end", "run", "watch s->user", "c", "backtrace", "c", "c"]);
+    let out = session_with(
+        &["-e", &preload],
+        &program("after_free", &[]),
+        &[],
+        &["break end", "run", "watch s->user", "c", "backtrace", "c", "c"],
+    );
     // First our own allocator writes its list into the free block. That's allowed.
     out.has("  free_local (h=");
     out.has("at alloc.c:");

@@ -5,8 +5,8 @@ use crate::fail;
 use crate::image::{Image, Images};
 use crate::place::{self, Place};
 use crate::process::{Event, Process, Tid};
-use crate::values::{Value, Values, Where};
 use crate::unwind::{self, Frame};
+use crate::values::{Value, Values, Where};
 use iced_x86::{Decoder, DecoderOptions, FlowControl, Instruction, Mnemonic};
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
@@ -46,9 +46,13 @@ pub struct View {
 impl Spot {
     pub fn place(&self) -> String {
         match (&self.function, self.line) {
-            (_, 1..) => format!("{}:{}", self.file.file_name().unwrap_or_default().to_string_lossy(), self.line),
+            (_, 1..) => {
+                format!("{}:{}", self.file.file_name().unwrap_or_default().to_string_lossy(), self.line)
+            }
             (Some(_), 0) => format!("+{:#x} in {}", self.offset, self.image.display()),
-            (None, 0) if !self.image.as_os_str().is_empty() => format!("somewhere in {}", self.image.display()),
+            (None, 0) if !self.image.as_os_str().is_empty() => {
+                format!("somewhere in {}", self.image.display())
+            }
             _ => "an unknown place".into(),
         }
     }
@@ -71,12 +75,19 @@ pub struct Watch {
 #[derive(Debug, Clone, PartialEq)]
 pub enum Stop {
     Breakpoint(Vec<usize>),
-    Signal { number: i32, addr: Option<u64> },
+    Signal {
+        number: i32,
+        addr: Option<u64>,
+    },
     /// One step, or what else was asked for, is done.
     Done,
     Interrupted,
     /// Somebody wrote to a watched variable: its name, the old value and the new one.
-    Changed { name: String, old: String, new: String },
+    Changed {
+        name: String,
+        old: String,
+        new: String,
+    },
     /// The function with this watched variable has returned.
     OutOfScope(String),
     Exited(i32),
@@ -112,8 +123,26 @@ struct Target {
 }
 
 impl Debugger {
-    pub fn new(program: PathBuf, args: Vec<OsString>, env: Vec<(OsString, OsString)>, quiet: bool) -> Debugger {
-        Debugger { program, args, env, quiet, process: None, images: Images::default(), current: 0, selected: 0, points: Vec::new(), watches: Vec::new(), next_number: 1, target: None }
+    pub fn new(
+        program: PathBuf,
+        args: Vec<OsString>,
+        env: Vec<(OsString, OsString)>,
+        quiet: bool,
+    ) -> Debugger {
+        Debugger {
+            program,
+            args,
+            env,
+            quiet,
+            process: None,
+            images: Images::default(),
+            current: 0,
+            selected: 0,
+            points: Vec::new(),
+            watches: Vec::new(),
+            next_number: 1,
+            target: None,
+        }
     }
 
     pub fn join(pid: Tid) -> Result<Debugger> {
@@ -160,9 +189,12 @@ impl Debugger {
         let p = self.process_mut()?;
         // The kernel leaves a note for the loader about where the program begins. We read it too.
         // shortcut: code that libraries run while they're loaded comes before that, so nobody can stop there
-        let notes = std::fs::read(format!("/proc/{}/auxv", p.pid)).map_err(|e| Error(format!("can't find the program's entry: {e}")))?;
+        let notes = std::fs::read(format!("/proc/{}/auxv", p.pid))
+            .map_err(|e| Error(format!("can't find the program's entry: {e}")))?;
         let mut pairs = notes.chunks_exact(16).map(|c| (word(&c[..8]), word(&c[8..])));
-        let Some((_, entry)) = pairs.find(|&(key, _)| key == AT_ENTRY) else { fail!("can't find the program's entry") };
+        let Some((_, entry)) = pairs.find(|&(key, _)| key == AT_ENTRY) else {
+            fail!("can't find the program's entry")
+        };
         p.set_breakpoint(entry)?;
         loop {
             p.resume();
@@ -209,7 +241,13 @@ impl Debugger {
                     addrs.extend(known.iter().map(|f| l.image.lines.entry(f).wrapping_add(l.bias)));
                     if known.is_empty() {
                         // Without debug information, there's still the list of names.
-                        addrs.extend(l.image.symbols.iter().filter(|s| s.function && &*s.name == name).map(|s| s.addr.wrapping_add(l.bias)));
+                        addrs.extend(
+                            l.image
+                                .symbols
+                                .iter()
+                                .filter(|s| s.function && &*s.name == name)
+                                .map(|s| s.addr.wrapping_add(l.bias)),
+                        );
                     }
                 }
                 if let Some(&a) = addrs.first() {
@@ -218,7 +256,12 @@ impl Debugger {
             }
             Place::Line(file, line) => {
                 let Some(file) = file.clone().or_else(|| self.current_file()) else { return (addrs, text) };
-                let found: Vec<_> = self.images.list.iter().filter_map(|l| Some((l, l.image.lines.addresses_of(&file, *line)?))).collect();
+                let found: Vec<_> = self
+                    .images
+                    .list
+                    .iter()
+                    .filter_map(|l| Some((l, l.image.lines.addresses_of(&file, *line)?)))
+                    .collect();
                 let Some(best) = found.iter().map(|(_, (line, _))| *line).min() else { return (addrs, text) };
                 for (l, (_, list)) in found.iter().filter(|(_, (line, _))| *line == best) {
                     addrs.extend(list.iter().map(|a| a.wrapping_add(l.bias)));
@@ -232,7 +275,10 @@ impl Debugger {
         addrs.sort();
         addrs.dedup();
         if addrs.len() > 1 {
-            text += &format!(" and {} more", if addrs.len() == 2 { "1 place".into() } else { format!("{} places", addrs.len() - 1) });
+            text += &format!(
+                " and {} more",
+                if addrs.len() == 2 { "1 place".into() } else { format!("{} places", addrs.len() - 1) }
+            );
         }
         (addrs, text + &reason)
     }
@@ -240,7 +286,11 @@ impl Debugger {
 
     /// The source file where the program stands, or the one with `main`.
     fn current_file(&self) -> Option<String> {
-        let here = self.process().ok().and_then(|p| p.regs(self.current).ok()).and_then(|r| self.spots(r.rip, false).into_iter().find(|s| s.line != 0));
+        let here = self
+            .process()
+            .ok()
+            .and_then(|p| p.regs(self.current).ok())
+            .and_then(|r| self.spots(r.rip, false).into_iter().find(|s| s.line != 0));
         let main = || {
             let l = self.images.list.iter().find(|l| !l.image.lines.functions_named("main").is_empty())?;
             let main = *l.image.lines.functions_named("main").first()?;
@@ -300,7 +350,11 @@ impl Debugger {
         let (frames, ending) = unwind::callers(self.process()?, &self.images, tid)?;
         let mut views = Vec::new();
         for frame in frames {
-            let spots = if frame.signal { vec![Spot { function: Some("<signal handler called>".into()), ..Spot::default() }] } else { self.spots(frame.pc, frame.caller) };
+            let spots = if frame.signal {
+                vec![Spot { function: Some("<signal handler called>".into()), ..Spot::default() }]
+            } else {
+                self.spots(frame.pc, frame.caller)
+            };
             for (depth, spot) in spots.into_iter().enumerate() {
                 // What's behind `main` is the C library's business, and never what somebody is looking for.
                 let main = spot.function.as_deref() == Some("main") && spot.line != 0;
@@ -360,14 +414,21 @@ impl Debugger {
             fail!("the processor can watch 1, 2, 4 or 8 bytes, and this has {size}. Watch a part of it");
         }
         let before = values.bytes(&value, size)?;
-        let Some(slot) = (0..4).find(|&s| self.watches.iter().all(|w| w.slot != s)) else { fail!("the processor can watch only four places at once") };
+        let Some(slot) = (0..4).find(|&s| self.watches.iter().all(|w| w.slot != s)) else {
+            fail!("the processor can watch only four places at once")
+        };
 
         // If it's on the stack, it lives only as long as its function.
         let tid = self.current;
         let (frames, _) = unwind::callers(self.process()?, &self.images, tid)?;
-        let on_stack = frames.first().and_then(|f| f.registers[unwind::RSP]).is_some_and(|sp| addr >= sp.saturating_sub(128));
+        let on_stack = frames
+            .first()
+            .and_then(|f| f.registers[unwind::RSP])
+            .is_some_and(|sp| addr >= sp.saturating_sub(128));
         let owner = frames.iter().position(|f| f.cfa.is_some_and(|cfa| addr < cfa)).filter(|_| on_stack);
-        let until = owner.and_then(|i| Some(Target { tid, addr: frames.get(i + 1)?.pc, above: frames[i].cfa?.wrapping_sub(8) }));
+        let until = owner.and_then(|i| {
+            Some(Target { tid, addr: frames.get(i + 1)?.pc, above: frames[i].cfa?.wrapping_sub(8) })
+        });
 
         let p = self.process_mut()?;
         if let Err(e) = p.set_watch(slot, Some((addr, size as u8))) {
@@ -415,14 +476,18 @@ impl Debugger {
         if self.process.as_ref().is_none_or(|p| p.has_events()) {
             return Vec::new(); // the event that explains it may still be waiting
         }
-        (0..self.watches.len()).filter_map(|i| self.look_again(i).map(|(old, new)| (self.watches[i].text.clone(), old, new))).collect()
+        (0..self.watches.len())
+            .filter_map(|i| self.look_again(i).map(|(old, new)| (self.watches[i].text.clone(), old, new)))
+            .collect()
     }
 
     pub fn delete_point(&mut self, number: usize) -> Result<()> {
         if let Some(i) = self.watches.iter().position(|w| w.number == number) {
             return self.drop_watch(i).map(|_| ());
         }
-        let Some(i) = self.points.iter().position(|p| p.number == number) else { fail!("there's no breakpoint {number}") };
+        let Some(i) = self.points.iter().position(|p| p.number == number) else {
+            fail!("there's no breakpoint {number}")
+        };
         let point = self.points.remove(i);
         if let Some(p) = &mut self.process {
             for addr in point.addrs {
@@ -457,7 +522,8 @@ impl Debugger {
             let p = self.process_mut()?;
             if !p.has_events() {
                 // Threads that stand on a breakpoint must get past it first.
-                let waiting: Vec<(Tid, u64)> = p.threads.iter().filter_map(|(&tid, t)| Some((tid, t.reported?))).collect();
+                let waiting: Vec<(Tid, u64)> =
+                    p.threads.iter().filter_map(|(&tid, t)| Some((tid, t.reported?))).collect();
                 for (tid, addr) in waiting {
                     let p = self.process_mut()?;
                     if !p.regs(tid).is_ok_and(|r| r.rip == addr) {
@@ -501,7 +567,11 @@ impl Debugger {
     fn line_of(&self, addr: u64) -> Option<(PathBuf, u32, bool)> {
         let (l, at) = self.images.find(addr)?;
         let line = l.image.lines.line_at(at)?;
-        Some((l.image.lines.file(line.file).unwrap_or(Path::new("")).into(), line.line, line.start == at && line.is_stmt))
+        Some((
+            l.image.lines.file(line.file).unwrap_or(Path::new("")).into(),
+            line.line,
+            line.start == at && line.is_stmt,
+        ))
     }
 
     fn line_here(&self, tid: Tid) -> Result<Option<(PathBuf, u32, bool)>> {
@@ -534,7 +604,9 @@ impl Debugger {
     /// To the caller of the newest frame.
     fn run_out(&mut self, tid: Tid) -> Result<Stop> {
         let (frame, caller) = unwind::newest(self.process()?, &self.images, tid)?;
-        let (Some(cfa), Some(Some(back))) = (frame.cfa, caller.map(|c| c[unwind::RIP])) else { fail!("nobody called this function") };
+        let (Some(cfa), Some(Some(back))) = (frame.cfa, caller.map(|c| c[unwind::RIP])) else {
+            fail!("nobody called this function")
+        };
         Ok(self.run_to(tid, back, cfa.wrapping_sub(8))?.unwrap_or(Stop::Done))
     }
 
@@ -544,8 +616,12 @@ impl Debugger {
         let tid = self.current;
         let view = self.view()?;
         let (frames, _) = unwind::callers(self.process()?, &self.images, tid)?;
-        let Some(i) = frames.iter().position(|f| f.cfa == view.frame.cfa) else { fail!("I don't know who called this function") };
-        let (Some(cfa), Some(caller)) = (view.frame.cfa, frames.get(i + 1)) else { fail!("nobody called this function") };
+        let Some(i) = frames.iter().position(|f| f.cfa == view.frame.cfa) else {
+            fail!("I don't know who called this function")
+        };
+        let (Some(cfa), Some(caller)) = (view.frame.cfa, frames.get(i + 1)) else {
+            fail!("nobody called this function")
+        };
         // When it returns, its return address has been taken from the stack.
         Ok(self.run_to(tid, caller.pc, cfa.wrapping_sub(8))?.unwrap_or(Stop::Done))
     }
@@ -572,7 +648,11 @@ impl Debugger {
                     let sp = regs.rsp;
                     if !over && let Some(entry) = self.worth_entering(tid)? {
                         let here = self.process()?.regs(tid)?.rip;
-                        return Ok(if here == entry { self.arrived(tid) } else { self.run_to(tid, entry, 0)?.unwrap_or(Stop::Done) });
+                        return Ok(if here == entry {
+                            self.arrived(tid)
+                        } else {
+                            self.run_to(tid, entry, 0)?.unwrap_or(Stop::Done)
+                        });
                     }
                     if let Some(stop) = self.run_to(tid, before.next_ip(), sp)? {
                         return Ok(stop);
@@ -620,7 +700,10 @@ impl Debugger {
                 return Ok(l.image.lines.line_at(entry).map(|_| entry.wrapping_add(l.bias)));
             }
             let instruction = self.instruction(tid)?;
-            let jump = matches!(instruction.flow_control(), FlowControl::IndirectBranch | FlowControl::UnconditionalBranch);
+            let jump = matches!(
+                instruction.flow_control(),
+                FlowControl::IndirectBranch | FlowControl::UnconditionalBranch
+            );
             if !jump && instruction.mnemonic() != Mnemonic::Endbr64 {
                 return Ok(None);
             }
@@ -635,7 +718,8 @@ impl Debugger {
     fn arrived(&mut self, tid: Tid) -> Stop {
         let Some(p) = &mut self.process else { return Stop::Done };
         let Ok(regs) = p.regs(tid) else { return Stop::Done };
-        let numbers: Vec<usize> = self.points.iter().filter(|b| b.addrs.contains(&regs.rip)).map(|b| b.number).collect();
+        let numbers: Vec<usize> =
+            self.points.iter().filter(|b| b.addrs.contains(&regs.rip)).map(|b| b.number).collect();
         if numbers.is_empty() {
             return Stop::Done;
         }
@@ -655,19 +739,31 @@ impl Debugger {
                 Stop::Changed { name: self.watches[i].text.clone(), old, new }
             }
             Event::Breakpoint(addr) => {
-                let numbers: Vec<usize> = self.points.iter().filter(|p| p.addrs.contains(&addr)).map(|p| p.number).collect();
-                let returned = |w: &Watch| w.until.is_some_and(|t| t.tid == tid && t.addr == addr && self.process().and_then(|p| p.regs(tid)).is_ok_and(|r| r.rsp > t.above));
+                let numbers: Vec<usize> =
+                    self.points.iter().filter(|p| p.addrs.contains(&addr)).map(|p| p.number).collect();
+                let returned = |w: &Watch| {
+                    w.until.is_some_and(|t| {
+                        t.tid == tid
+                            && t.addr == addr
+                            && self.process().and_then(|p| p.regs(tid)).is_ok_and(|r| r.rsp > t.above)
+                    })
+                };
                 if let Some(i) = self.watches.iter().position(returned) {
                     let name = self.drop_watch(i)?.text;
                     self.current = tid;
                     return Ok(Some(Stop::OutOfScope(name)));
                 }
-                let hit = |t: Target| t.tid == tid && t.addr == addr && self.process().and_then(|p| p.regs(tid)).is_ok_and(|r| r.rsp > t.above);
+                let hit = |t: Target| {
+                    t.tid == tid
+                        && t.addr == addr
+                        && self.process().and_then(|p| p.regs(tid)).is_ok_and(|r| r.rsp > t.above)
+                };
                 if numbers.is_empty() && self.target.is_some_and(hit) {
                     self.current = tid;
                     return Ok(Some(Stop::Done));
                 }
-                let ours = self.target.is_some_and(|t| t.addr == addr) || self.watches.iter().any(|w| w.until.is_some_and(|t| t.addr == addr));
+                let ours = self.target.is_some_and(|t| t.addr == addr)
+                    || self.watches.iter().any(|w| w.until.is_some_and(|t| t.addr == addr));
                 if numbers.is_empty() && ours {
                     // Somebody else, or a deeper call. It goes on, but must get past the `int3` first.
                     if let Some(t) = self.process_mut()?.threads.get_mut(&tid) {
@@ -686,7 +782,12 @@ impl Debugger {
             Event::Signal { number, addr } => Stop::Signal { number, addr },
             Event::Interrupted => Stop::Interrupted,
             Event::Exec => {
-                println!("the process is now {}", std::fs::read_link(format!("/proc/{}/exe", self.process()?.pid)).unwrap_or_default().display());
+                println!(
+                    "the process is now {}",
+                    std::fs::read_link(format!("/proc/{}/exe", self.process()?.pid))
+                        .unwrap_or_default()
+                        .display()
+                );
                 self.begin()?;
                 return Ok(None);
             }

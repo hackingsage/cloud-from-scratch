@@ -1,6 +1,6 @@
 --- a/src/unwind.rs
 +++ b/src/unwind.rs
-@@ -159,7 +159,7 @@
+@@ -206,7 +206,7 @@
              *value = match row.register(Register(n as u16)) {
                  None if n == RSP => Some(cfa),
                  None if KEPT.contains(&n) => old[n], // no rule: the function hasn't touched it
