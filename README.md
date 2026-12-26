@@ -55,16 +55,17 @@ The last command runs Python with our allocator, and prints what it used. The bo
 | Real programs | runs 823 of Python's own tests, clones and packs a Git repository, and sorts half a million rows in SQLite; loads in Debian 12 too |
 | Threads | each has its own heap, without a lock; blocks that another thread frees go home over an atomic list |
 | Mistakes | a wrong or repeated `free` stops the program with a clear message, in the cases that the book names |
-| Tests | random programs with patterns in every block, ThreadSanitizer, and seven mistakes that we plant to see whether the tests notice |
+| Tests | random programs with patterns in every block, ThreadSanitizer, and eleven mistakes that we plant to see whether the tests notice |
 
 Millions of pairs of `malloc` and `free` per second (medians of five rounds, in a Fedora VM with 8 virtual processors on a Core Ultra 9 185H):
 
 | | glibc 2.43 | jemalloc 5.3.0 | mimalloc 3.7.3 | ours |
 |---|---|---|---|---|
-| Small blocks, 1 thread | 107 | 142 | **194** | 125 |
-| Small blocks, 16 threads | 529 | **704** | 691 | 608 |
-| Mixed sizes, 16 threads | 56 | 100 | 151 | **200** |
-| Freed by another thread, 4 threads | 43 | **112** | 79 | 60 |
+| Small blocks, 1 thread | 107 | 142 | **194** | 126 |
+| Small blocks, 16 threads | 588 | 674 | **806** | 630 |
+| Mixed sizes, 16 threads | 56 | 115 | 161 | **176** |
+| Large blocks (64 KiB to 1 MB), 16 threads | 0.53 | 2.69 | **2.79** | 0.50 |
+| Freed by another thread, 4 threads | 48 | **121** | 82 | 63 |
 
 SQLite is as fast with ours as with the others, within the noise. [How it was measured, and what to be careful about](book/src/alloc/proof.md);
 [all numbers](book/data/alloc-bench.txt).

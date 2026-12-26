@@ -45,7 +45,7 @@ ALLOC_STATS=1 LD_PRELOAD=~/cloud-build/alloc/liballoc.so python3 -c 'print("hell
 
 ```text
 hello
-alloc: peak 13344 KiB mapped, 389 KiB in blocks at exit, 12298 KiB held but not in blocks, 1744 KiB returned
+alloc: peak 13344 KiB mapped, 389 KiB in blocks at exit, 12954 KiB held but not in blocks, 0 KiB returned
 ```
 
 Your numbers will be different. But the second line can only come from *our* code, and it's running inside Python. By the end of this part, you'll know what each word of it means.
@@ -61,4 +61,4 @@ Your numbers will be different. But the second line can only come from *our* cod
 |---|---|
 | `make tsan` | runs the thread tests again, watched by ThreadSanitizer, which finds data races |
 | `make real` | Python, Git, SQLite and an old Debian use our allocator |
-| `make plant` | breaks the allocator in seven ways, and checks that the tests notice; takes a few minutes |
+| `make plant` | breaks the allocator in eleven ways, and checks that the tests notice; takes a few minutes |

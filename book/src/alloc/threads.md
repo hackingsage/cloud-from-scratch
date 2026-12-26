@@ -103,7 +103,13 @@ The heap is still there, and so are blocks that others use. So it goes into a li
 
 The C library calls `heap_retire` when a thread ends, because we registered it with `pthread_key_create`. A server that starts a thread for each request would otherwise leave a heap behind each time. In our planted mistake without this, 20,000 short threads needed 4 GB.
 
-There's one gap left. Say that 16 workers end, and then their blocks are freed by the main thread. The blocks wait in heaps without an owner. That's why `page_new` looks into one waiting heap before it buys a new segment.
+There's one gap left. Say that 16 workers end, and then their blocks are freed by the main thread. The blocks wait in heaps without an owner. That's why `page_new` looks into one waiting heap before it buys a new segment. And if Linux has nothing left, we look into *all* of them before we say no:
+
+```c
+{{#include ../../../alloc/alloc.c:collect_all}}
+```
+
+The first version said no too early. All blocks were free again, and `malloc` still returned `NULL`, because the free memory sat in other heaps.
 
 > [!WARNING]
 > **Common mistake: "my cleanup runs last"**

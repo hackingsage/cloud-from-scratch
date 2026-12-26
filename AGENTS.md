@@ -33,7 +33,10 @@ python3 book/check_links.py && mdbook build book
 - **`free_remote` pushes the block first, and the page second**, and only if the list was empty. The block counts as used until its owner
   collects it, and that keeps the page and the segment alive.
 - **Nothing in `alloc/*.c` may call something that allocates.** No `printf`. In `heap_get`, `my_heap` is set before `pthread_setspecific`.
-- **`free` never changes `errno`.**
+- **The library is linked with `-z initfirst`**, or `fork` can hang with other libraries' handlers (`tests/forks.c`). So `start` runs before the C
+  library knows the environment: no `getenv` there.
+- **`free` never changes `errno`.** `segment_free` takes care of it.
+- **A reused large block isn't zero.** `calloc` looks at `used_before`.
 - **Every exported function must exist in both allocators.** A block from glibc's `memalign` must never reach our `free`.
 - **No symbol newer than `GLIBC_2.34`.** `make real` checks it.
 - **`tests/planted/*.patch` are changes of `alloc.c` and `internal.h`.** If one doesn't apply any more, make it again. A mistake that isn't

@@ -20,7 +20,7 @@ Nothing is patched. It's an official feature, and tools like Valgrind and ASan d
 > [!WARNING]
 > **Common mistake: replacing only `malloc` and `free`**
 >
-> If we forgot `memalign`, a program would get such a block from glibc, and give it back to *our* `free`. So it's all or nothing: `malloc`, `calloc`, `realloc`, `free`, `reallocarray`, `aligned_alloc`, `posix_memalign`, `memalign` and `malloc_usable_size`. Our `simple.c` can't align to more than 16, and so it says no to those, rather than let glibc answer.
+> If we forgot `memalign`, a program would get such a block from glibc, and give it back to *our* `free`. So it's all or nothing: `malloc`, `calloc`, `realloc`, `free`, `reallocarray`, `aligned_alloc`, `posix_memalign`, `memalign`, the ancient `valloc` and `pvalloc`, and `malloc_usable_size`. (I had forgotten the two ancient ones myself, and a reviewer found it.) Our `simple.c` can't align to more than 16, and so it says no to those, rather than let glibc answer.
 
 ## Things you can't do in here
 
@@ -28,7 +28,7 @@ Inside `malloc`, there's no `malloc`. That sounds obvious, but many functions al
 
 - **`printf`** may allocate a buffer. So `die` and the statistics use `write`, and format numbers by hand.
 - **`pthread_setspecific`** may allocate. In `heap_get` the thread's heap is set one line *before* it. If it calls us again, everything is ready.
-- **`errno`** belongs to the program. If `free` calls `munmap`, that could change it. Then a program that frees something between an error and its message would print nonsense. So `free` puts it back.
+- **`errno`** belongs to the program. If `free` calls `munmap`, that could change it. Then a program that frees something between an error and its message would print nonsense. So `segment_free` puts it back. My first test for this was worthless: a `munmap` that *succeeds* doesn't touch `errno`, so the test passed even without our code. Now the test makes `munmap` fail.
 
 There's also a trap in the compiler. GCC knows what `malloc` followed by `memset(p, 0, n)` means, and replaces the two with `calloc`. Inside our own `calloc`, that would be a function that calls itself forever. The flag `-fno-builtin` switches that off.
 
@@ -51,18 +51,33 @@ The solution is that A takes the lock itself before the copy is made. Then it's 
 
 Our first test for this *missed* the mistake in one of four runs. The lock was simply held too rarely. Now six threads do nothing but start and end others while we fork 2,000 times.
 
+### And then there are the others
+
+I thought that was it. Then a reviewer wrote a small library that has a lock and fork handlers *of its own*, as many real ones do, and the program hung every time.
+
+`fork` calls the handlers for "before" in reverse order, and those for the child in the normal order. Ours were registered *after* the other library's. So in the child, the other library's handler ran first, called `malloc`, and met our lock, which was still closed.
+
+An allocator must be the **first** to register. Then its lock is the last to close and the first to open, and everybody else can allocate in their handlers. But preloaded libraries start *last*. There's an old switch in the linker for exactly this kind of library, `-z initfirst`, and with it the hang was gone.
+
+It had a price that I hadn't expected. We now start even before the C library knows the environment variables, and `ALLOC_STATS` stopped working. So the statistics ask for it at the end of the program.
+
+> [!WARNING]
+> **Common mistake: a test that the compiler removes**
+>
+> When I rebuilt the reviewer's library as a test, it passed at once. Suspicious! GCC had seen `malloc`, `memset` and `free` of memory that nobody reads, and removed all three. The library didn't allocate at all. See every test fail once before you believe it.
+
 ## One line at the end
 
 With `ALLOC_STATS=1`, the program says goodbye like this:
 
 ```text
-alloc: peak 17040 KiB mapped, 4 KiB in blocks at exit, 16379 KiB held but not in blocks, 1744 KiB returned
+alloc: peak 17040 KiB mapped, 4 KiB in blocks at exit, 17035 KiB held but not in blocks, 0 KiB returned
 ```
 
 > [!IMPORTANT]
 > **Pause and predict**
 >
-> This was Python adding up some numbers. We held 16 MiB, and only 4 KiB of it were in use at the end. Is that bad?
+> This was Python adding up some numbers. We held 17 MiB, and only 4 KiB of it were in use at the end. Is that bad?
 
 It looks worse than it is. "Mapped" counts *addresses*, and a segment has 4 MiB of those from the first byte on. Most of it was never touched, so no memory was ever there. `VmRSS` tells you what's really used. If you compare allocators, always compare that one.
 
@@ -80,7 +95,9 @@ What had happened? Python's tests start *more* Pythons, and check that those pri
 
 ## An older world
 
-A program in a container brings its own C library, and that one is often older. If our library asks for a function that's newer than that, it won't load at all. Then the loader prints a warning, *and the program runs without us*.
+A program in a container brings its own C library, and that one is often older. If our library asks for a function from a newer version, **the program doesn't start at all**: `version 'GLIBC_2.38' not found`. One preloaded library that's too new takes everything down with it.
+
+(If the library's *file* is missing, it's the other way round. The loader prints a warning, and the program runs without us. That's no better, because you may not notice.)
 
 So a test looks at what we ask for, and then runs Perl in a real Debian 12:
 

@@ -126,6 +126,23 @@ The multiplication throws away the whole part, and leaves the *fraction*. If the
 
 And if a page isn't in use, `magic` is 0. Then nothing is less than it, and the same comparison finds that mistake too.
 
+## Large blocks
+
+A block of more than 64 KiB gets a segment of its own. In the first version, `free` gave it straight back to Linux. That's simple, and it was **600 times slower than glibc** for a program that allocates, touches and frees 66,000 bytes in a loop: 27,000 ns instead of 46. The mapping isn't even the worst part. Every page is new again, so there's a page fault for each 4 KiB.
+
+My benchmark hadn't noticed. It stopped at 32 KiB, and a reviewer asked about the rest. Now each thread keeps up to 16 of these, together at most 16 MiB, and the loop takes about 48 ns, as with glibc:
+
+```c
+{{#include ../../../alloc/alloc.c:huge}}
+```
+
+> [!IMPORTANT]
+> **Pause and predict**
+>
+> Until then, `calloc` could skip the clearing for large blocks. Why is that wrong now, and what would the program see?
+
+The block may be one that was used before, with old data in it. So the segment remembers `used_before`. This is how caches work in general: they make things fast, and break an assumption somewhere else.
+
 ## Giving it back
 
 ```c

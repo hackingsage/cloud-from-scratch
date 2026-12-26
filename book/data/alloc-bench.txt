@@ -1,306 +1,396 @@
-# 2026-12-26 13:48, Intel(R) Core(TM) Ultra 9 185H, 8 virtual processors, Linux 7.3.6-200.fc44.x86_64, in a VM
+# 2026-12-26 14:35, Intel(R) Core(TM) Ultra 9 185H, 8 virtual processors, Linux 7.3.6-200.fc44.x86_64, in a VM
 # glibc-2.43-9.fc44.x86_64, jemalloc-5.3.0-14.fc44.x86_64, sqlite-3.51.2-3.fc44.x86_64, mimalloc v3.7.3 from source
-# 5 rounds of 2 s; load before: 1.38
+# 5 rounds of 2 s; load before: 1.25
 # round test threads allocator result KiB   (result: pairs of malloc and free per second; sqlite: seconds)
-1 small 1 simple 4043875 2112
-1 small 1 mimalloc 239158880 4464
-1 small 1 glibc 123576121 2096
-1 small 1 ours 149013894 2048
-1 small 1 jemalloc 160214412 3536
-1 small 4 mimalloc 530743456 6540
-1 small 4 simple 319033 2408
-1 small 4 ours 544218144 2340
-1 small 4 glibc 455736469 2480
-1 small 4 jemalloc 583471348 4176
-1 small 16 glibc 751597702 3880
-1 small 16 mimalloc 894407745 12696
-1 small 16 jemalloc 922394282 7364
-1 small 16 simple 60397 4076
-1 small 16 ours 779497875 4132
-1 mixed 1 jemalloc 25217874 55224
-1 mixed 1 glibc 15582933 34616
-1 mixed 1 simple 94094 37836
-1 mixed 1 ours 47555306 45296
-1 mixed 1 mimalloc 50090266 67940
-1 mixed 4 glibc 59962018 132512
-1 mixed 4 mimalloc 160033149 194988
-1 mixed 4 jemalloc 88391580 208080
-1 mixed 4 ours 158525059 173596
-1 mixed 4 simple 35648 117216
-1 mixed 16 ours 197801972 684120
-1 mixed 16 mimalloc 151198809 709096
-1 mixed 16 simple 50048 236532
-1 mixed 16 jemalloc 102409838 762568
-1 mixed 16 glibc 56736075 519276
-1 remote 1 ours 103963171 2340
-1 remote 1 mimalloc 205739246 6524
-1 remote 1 jemalloc 66805552 3664
-1 remote 1 simple 35962823 2312
-1 remote 1 glibc 45983523 2124
-1 remote 4 simple 4461870 4172
-1 remote 4 glibc 47276675 4468
-1 remote 4 mimalloc 82546183 10608
-1 remote 4 jemalloc 120643001 10540
-1 remote 4 ours 56327823 4644
-1 remote 16 mimalloc 59445748 23052
-1 remote 16 glibc 33320637 13036
-1 remote 16 jemalloc 74081063 74656
-1 remote 16 ours 48396190 13604
-1 remote 16 simple 127422 6248
-1 sqlite 1 jemalloc 0.378 0
-1 sqlite 1 simple 0.369 0
-1 sqlite 1 mimalloc 0.366 0
-1 sqlite 1 ours 0.383 0
-1 sqlite 1 glibc 0.375 0
-2 small 1 ours 124756678 2084
-2 small 1 glibc 106659453 2164
-2 small 1 simple 3904477 2184
-2 small 1 mimalloc 193806453 4480
-2 small 1 jemalloc 142204801 3396
-2 small 4 glibc 413662862 2480
-2 small 4 jemalloc 527220479 4176
-2 small 4 ours 454632751 2468
-2 small 4 simple 297535 2468
-2 small 4 mimalloc 504415827 6540
-2 small 16 jemalloc 704400959 7024
-2 small 16 simple 56197 4084
-2 small 16 mimalloc 693551534 12748
-2 small 16 ours 611413368 4136
-2 small 16 glibc 529406525 3816
-2 mixed 1 simple 82991 37908
-2 mixed 1 mimalloc 49129881 67908
-2 mixed 1 glibc 14865363 34872
-2 mixed 1 ours 46038191 45296
-2 mixed 1 jemalloc 24214423 55376
-2 mixed 4 glibc 55668552 132148
-2 mixed 4 jemalloc 90513180 202164
-2 mixed 4 mimalloc 148773720 194988
-2 mixed 4 simple 35949 117684
-2 mixed 4 ours 136993748 173836
-2 mixed 16 jemalloc 100293399 759212
-2 mixed 16 simple 52097 244764
-2 mixed 16 ours 200071019 684500
-2 mixed 16 mimalloc 152546179 711140
-2 mixed 16 glibc 57502356 519020
-2 remote 1 ours 105764043 2340
-2 remote 1 glibc 45384055 2072
-2 remote 1 jemalloc 65552802 3576
-2 remote 1 mimalloc 200774790 6508
-2 remote 1 simple 35829693 2260
-2 remote 4 jemalloc 131864750 8564
-2 remote 4 simple 4512508 4100
-2 remote 4 ours 62377395 4388
-2 remote 4 mimalloc 80548773 8632
-2 remote 4 glibc 44961433 4600
-2 remote 16 simple 156665 6248
-2 remote 16 ours 49258930 13348
-2 remote 16 glibc 32063239 13560
-2 remote 16 mimalloc 60352862 23052
-2 remote 16 jemalloc 72090765 55552
-2 sqlite 1 simple 0.417 0
-2 sqlite 1 ours 0.373 0
-2 sqlite 1 jemalloc 0.380 0
-2 sqlite 1 mimalloc 0.370 0
-2 sqlite 1 glibc 0.374 0
-3 small 1 jemalloc 141790412 3512
-3 small 1 mimalloc 189028979 4460
-3 small 1 simple 3910340 2120
-3 small 1 glibc 107476304 2100
-3 small 1 ours 126802718 2084
-3 small 4 ours 464439569 2340
-3 small 4 jemalloc 521547487 3984
-3 small 4 simple 289235 2464
-3 small 4 mimalloc 492788638 6604
-3 small 4 glibc 391898697 2532
-3 small 16 jemalloc 771444907 6888
-3 small 16 ours 607744547 4136
-3 small 16 simple 53398 4004
-3 small 16 glibc 366402307 3888
-3 small 16 mimalloc 635390247 12684
-3 mixed 1 jemalloc 20220084 55352
-3 mixed 1 simple 74894 37844
-3 mixed 1 mimalloc 48015876 67944
-3 mixed 1 glibc 14784782 34748
-3 mixed 1 ours 44848971 45288
-3 mixed 4 glibc 46163766 132548
-3 mixed 4 ours 129861673 173520
-3 mixed 4 jemalloc 74053082 203984
-3 mixed 4 simple 35098 116716
-3 mixed 4 mimalloc 143825455 195044
-3 mixed 16 jemalloc 99552610 780720
-3 mixed 16 ours 166209361 683960
-3 mixed 16 simple 50448 240600
-3 mixed 16 glibc 55529149 518888
-3 mixed 16 mimalloc 144946067 713176
-3 remote 1 mimalloc 191551651 6536
-3 remote 1 jemalloc 59239850 3512
-3 remote 1 simple 35448424 2316
-3 remote 1 ours 107883165 2212
-3 remote 1 glibc 45938970 2192
-3 remote 4 mimalloc 78556980 8628
-3 remote 4 ours 61135287 5108
-3 remote 4 glibc 41629442 4696
-3 remote 4 jemalloc 112348706 9664
-3 remote 4 simple 3527035 4108
-3 remote 16 glibc 30124911 13676
-3 remote 16 simple 142326 6248
-3 remote 16 ours 44248885 13604
-3 remote 16 jemalloc 68146197 63260
-3 remote 16 mimalloc 58837587 23064
-3 sqlite 1 ours 0.400 0
-3 sqlite 1 mimalloc 0.352 0
-3 sqlite 1 jemalloc 0.377 0
-3 sqlite 1 simple 0.365 0
-3 sqlite 1 glibc 0.364 0
-4 small 1 ours 116168704 2036
-4 small 1 glibc 105921583 2048
-4 small 1 jemalloc 133355638 3264
-4 small 1 mimalloc 197255540 4480
-4 small 1 simple 4059447 2060
-4 small 4 glibc 391061628 2480
-4 small 4 ours 444093092 2340
-4 small 4 simple 282638 2468
-4 small 4 mimalloc 505678633 6604
-4 small 4 jemalloc 497495978 3812
-4 small 16 mimalloc 690867531 12656
-4 small 16 jemalloc 637150976 7224
-4 small 16 ours 587763791 3876
-4 small 16 simple 52047 4072
-4 small 16 glibc 555993390 3876
-4 mixed 1 simple 76897 37852
-4 mixed 1 mimalloc 47235819 67972
-4 mixed 1 ours 43667354 45296
-4 mixed 1 jemalloc 23957082 54928
-4 mixed 1 glibc 14668271 34616
-4 mixed 4 simple 29348 109544
-4 mixed 4 ours 106333308 173128
-4 mixed 4 glibc 22511531 130972
-4 mixed 4 jemalloc 52564642 207336
-4 mixed 4 mimalloc 123654525 194988
-4 mixed 16 ours 206692061 684452
-4 mixed 16 glibc 42374587 518968
-4 mixed 16 jemalloc 77265655 770304
-4 mixed 16 simple 47198 225204
-4 mixed 16 mimalloc 148773888 715240
-4 remote 1 glibc 42151031 2068
-4 remote 1 jemalloc 60901430 3396
-4 remote 1 ours 101092596 2212
-4 remote 1 simple 33540153 2320
-4 remote 1 mimalloc 191997380 6588
-4 remote 4 glibc 42231220 4564
-4 remote 4 mimalloc 73642610 8696
-4 remote 4 ours 53395347 5112
-4 remote 4 simple 3707719 4112
-4 remote 4 jemalloc 110481684 9564
-4 remote 16 mimalloc 53249354 23052
-4 remote 16 ours 45946339 13476
-4 remote 16 jemalloc 63925064 77036
-4 remote 16 simple 76283 6196
-4 remote 16 glibc 23324372 13432
-4 sqlite 1 jemalloc 0.392 0
-4 sqlite 1 simple 0.382 0
-4 sqlite 1 mimalloc 0.373 0
-4 sqlite 1 glibc 0.397 0
-4 sqlite 1 ours 0.424 0
-5 small 1 glibc 95519296 2096
-5 small 1 simple 3573887 2120
-5 small 1 ours 120475223 2048
-5 small 1 jemalloc 138879586 3572
-5 small 1 mimalloc 190126602 4412
-5 small 4 ours 424936438 2332
-5 small 4 simple 270788 2472
-5 small 4 mimalloc 428623852 6600
-5 small 4 jemalloc 472863049 3776
-5 small 4 glibc 369343721 2416
-5 small 16 simple 52148 4068
-5 small 16 mimalloc 670225862 12692
-5 small 16 jemalloc 608879309 7172
-5 small 16 glibc 463572979 3884
-5 small 16 ours 506415216 3876
-5 mixed 1 ours 41151689 45296
-5 mixed 1 glibc 14279265 34752
-5 mixed 1 jemalloc 20515296 55184
-5 mixed 1 mimalloc 45300901 68024
-5 mixed 1 simple 84738 37840
-5 mixed 4 ours 150776864 173608
-5 mixed 4 simple 36248 117732
-5 mixed 4 mimalloc 145676836 194948
-5 mixed 4 glibc 48224877 132148
-5 mixed 4 jemalloc 73140658 201904
-5 mixed 16 glibc 22082376 516452
-5 mixed 16 jemalloc 105946070 777796
-5 mixed 16 simple 49997 236588
-5 mixed 16 ours 206513232 684168
-5 mixed 16 mimalloc 156811707 711180
-5 remote 1 ours 104940839 2340
-5 remote 1 glibc 45008410 2132
-5 remote 1 jemalloc 65473782 3504
-5 remote 1 simple 34033401 2324
-5 remote 1 mimalloc 194163061 6540
-5 remote 4 mimalloc 77416896 8688
-5 remote 4 simple 4304666 4052
-5 remote 4 jemalloc 99717115 10660
-5 remote 4 ours 60191613 4772
-5 remote 4 glibc 43307937 4440
-5 remote 16 ours 46231890 13476
-5 remote 16 simple 121830 6196
-5 remote 16 jemalloc 62622776 75760
-5 remote 16 mimalloc 52935235 23132
-5 remote 16 glibc 31405393 13352
-5 sqlite 1 ours 0.398 0
-5 sqlite 1 glibc 0.377 0
-5 sqlite 1 simple 0.410 0
-5 sqlite 1 mimalloc 0.391 0
-5 sqlite 1 jemalloc 0.406 0
+1 small 1 mimalloc 228556380 4464
+1 small 1 jemalloc 157215987 3200
+1 small 1 simple 4156633 2128
+1 small 1 ours 144499366 2088
+1 small 1 glibc 121863302 2048
+1 small 4 simple 315585 2468
+1 small 4 glibc 458538415 2416
+1 small 4 mimalloc 520882797 6604
+1 small 4 jemalloc 526957734 4024
+1 small 4 ours 519834767 2344
+1 small 16 ours 786248756 4004
+1 small 16 jemalloc 870780494 7340
+1 small 16 simple 62595 4072
+1 small 16 glibc 656598039 3944
+1 small 16 mimalloc 817390017 12684
+1 mixed 1 ours 44486020 45300
+1 mixed 1 glibc 15357498 34576
+1 mixed 1 jemalloc 25299977 55376
+1 mixed 1 mimalloc 49737111 67972
+1 mixed 1 simple 87444 37788
+1 mixed 4 simple 36098 117684
+1 mixed 4 ours 157269804 173452
+1 mixed 4 mimalloc 153400008 194980
+1 mixed 4 glibc 56537638 132540
+1 mixed 4 jemalloc 88286791 203920
+1 mixed 16 jemalloc 123637472 773164
+1 mixed 16 glibc 54471557 518520
+1 mixed 16 ours 156520636 683780
+1 mixed 16 simple 51148 241568
+1 mixed 16 mimalloc 177909689 717356
+1 large 1 simple 1548572 22424
+1 large 1 jemalloc 937685 26444
+1 large 1 glibc 114886 20836
+1 large 1 ours 246726 26660
+1 large 1 mimalloc 1124149 27004
+1 large 4 glibc 700978 68804
+1 large 4 ours 621527 93896
+1 large 4 simple 516511 65208
+1 large 4 mimalloc 2312176 100740
+1 large 4 jemalloc 1987942 94344
+1 large 16 jemalloc 2635971 359476
+1 large 16 ours 497351 368128
+1 large 16 mimalloc 2791918 264584
+1 large 16 simple 166673 213672
+1 large 16 glibc 577981 244764
+1 remote 1 simple 33589283 2316
+1 remote 1 glibc 44831153 2132
+1 remote 1 ours 103282353 2344
+1 remote 1 jemalloc 64413261 3640
+1 remote 1 mimalloc 202524253 6532
+1 remote 4 mimalloc 81617128 8632
+1 remote 4 ours 63269680 5112
+1 remote 4 simple 4356313 4172
+1 remote 4 glibc 47526875 4664
+1 remote 4 jemalloc 117057903 9648
+1 remote 16 mimalloc 58023808 23064
+1 remote 16 jemalloc 68610961 67136
+1 remote 16 ours 53581650 13608
+1 remote 16 glibc 34845627 13508
+1 remote 16 simple 177653 7280
+1 sqlite 1 glibc 0.388 0
+1 sqlite 1 jemalloc 0.388 0
+1 sqlite 1 mimalloc 0.379 0
+1 sqlite 1 simple 0.381 0
+1 sqlite 1 ours 0.386 0
+2 small 1 jemalloc 80264926 3572
+2 small 1 mimalloc 194252410 4544
+2 small 1 glibc 106174298 2092
+2 small 1 simple 3900161 2064
+2 small 1 ours 128073186 2048
+2 small 4 ours 478443593 2404
+2 small 4 jemalloc 465822693 3856
+2 small 4 simple 288289 2468
+2 small 4 mimalloc 493963258 6544
+2 small 4 glibc 381261179 2476
+2 small 16 simple 63547 4136
+2 small 16 ours 661895023 4136
+2 small 16 glibc 532714613 3872
+2 small 16 jemalloc 626661931 7144
+2 small 16 mimalloc 650191886 12692
+2 mixed 1 jemalloc 22681963 55220
+2 mixed 1 simple 88744 37852
+2 mixed 1 ours 43732888 45300
+2 mixed 1 glibc 14879153 34876
+2 mixed 1 mimalloc 47216927 68020
+2 mixed 4 simple 36898 119720
+2 mixed 4 glibc 57138438 132328
+2 mixed 4 mimalloc 150659324 194920
+2 mixed 4 ours 155684559 173892
+2 mixed 4 jemalloc 79543232 209592
+2 mixed 16 ours 176468160 683792
+2 mixed 16 jemalloc 95132278 773468
+2 mixed 16 simple 51998 243688
+2 mixed 16 mimalloc 194122828 721436
+2 mixed 16 glibc 55970410 518708
+2 large 1 jemalloc 886901 26292
+2 large 1 mimalloc 1125805 27072
+2 large 1 glibc 115396 20788
+2 large 1 simple 1853122 22380
+2 large 1 ours 239484 26736
+2 large 4 glibc 553374 67448
+2 large 4 ours 613306 93848
+2 large 4 simple 534246 66288
+2 large 4 mimalloc 2305210 100768
+2 large 4 jemalloc 1992528 95200
+2 large 16 mimalloc 2781248 264584
+2 large 16 ours 461872 363628
+2 large 16 jemalloc 2684810 364892
+2 large 16 glibc 516546 245400
+2 large 16 simple 155897 217848
+2 remote 1 ours 100684718 2344
+2 remote 1 mimalloc 190325252 6580
+2 remote 1 simple 33386160 2316
+2 remote 1 glibc 43918846 2068
+2 remote 1 jemalloc 57649709 3404
+2 remote 4 simple 4562249 4048
+2 remote 4 glibc 47794253 4288
+2 remote 4 ours 61617170 5104
+2 remote 4 jemalloc 121127835 10436
+2 remote 4 mimalloc 77967348 8588
+2 remote 16 ours 55911163 13352
+2 remote 16 mimalloc 59844952 23116
+2 remote 16 simple 154573 6196
+2 remote 16 jemalloc 75305625 81652
+2 remote 16 glibc 31587721 14000
+2 sqlite 1 glibc 0.408 0
+2 sqlite 1 simple 0.374 0
+2 sqlite 1 jemalloc 0.386 0
+2 sqlite 1 mimalloc 0.389 0
+2 sqlite 1 ours 0.397 0
+3 small 1 ours 117864976 2048
+3 small 1 simple 3799873 2124
+3 small 1 glibc 105113376 2164
+3 small 1 mimalloc 193584713 4536
+3 small 1 jemalloc 142222066 3380
+3 small 4 ours 462807327 2472
+3 small 4 jemalloc 504759823 4024
+3 small 4 simple 292637 2468
+3 small 4 mimalloc 527389943 6552
+3 small 4 glibc 375008826 2468
+3 small 16 mimalloc 805965616 12688
+3 small 16 simple 55497 4076
+3 small 16 ours 630131701 4008
+3 small 16 jemalloc 659072237 7376
+3 small 16 glibc 540242170 3804
+3 mixed 1 jemalloc 22925419 54896
+3 mixed 1 ours 43473780 45300
+3 mixed 1 glibc 14403885 34616
+3 mixed 1 simple 84946 37772
+3 mixed 1 mimalloc 48228167 68032
+3 mixed 4 mimalloc 158068414 196992
+3 mixed 4 glibc 55277108 132364
+3 mixed 4 simple 36499 117796
+3 mixed 4 ours 154937457 173648
+3 mixed 4 jemalloc 85279230 204648
+3 mixed 16 ours 175286810 683824
+3 mixed 16 jemalloc 93011101 777692
+3 mixed 16 mimalloc 143846399 713196
+3 mixed 16 glibc 56916244 518732
+3 mixed 16 simple 51798 244704
+3 large 1 mimalloc 1114224 26968
+3 large 1 ours 242354 26740
+3 large 1 simple 1703594 22500
+3 large 1 jemalloc 914701 26248
+3 large 1 glibc 117290 20672
+3 large 4 jemalloc 2114994 95256
+3 large 4 glibc 397251 68068
+3 large 4 ours 613801 93468
+3 large 4 simple 529874 64324
+3 large 4 mimalloc 2241146 100748
+3 large 16 glibc 501426 244428
+3 large 16 jemalloc 2608539 360308
+3 large 16 simple 165431 214880
+3 large 16 mimalloc 2812805 264612
+3 large 16 ours 479114 363448
+3 remote 1 glibc 43448243 2260
+3 remote 1 jemalloc 48882948 3640
+3 remote 1 ours 96923582 2344
+3 remote 1 simple 34175137 2248
+3 remote 1 mimalloc 182115969 6520
+3 remote 4 glibc 43446595 4724
+3 remote 4 ours 61940350 5112
+3 remote 4 simple 3995981 4168
+3 remote 4 jemalloc 119790015 10224
+3 remote 4 mimalloc 72802513 8680
+3 remote 16 jemalloc 76596630 62644
+3 remote 16 glibc 32614797 13360
+3 remote 16 simple 155129 6244
+3 remote 16 mimalloc 59383407 23032
+3 remote 16 ours 46981616 13600
+3 sqlite 1 simple 0.384 0
+3 sqlite 1 mimalloc 0.378 0
+3 sqlite 1 jemalloc 0.394 0
+3 sqlite 1 ours 0.393 0
+3 sqlite 1 glibc 0.391 0
+4 small 1 simple 3795292 2124
+4 small 1 ours 123356576 2088
+4 small 1 jemalloc 142096638 3568
+4 small 1 mimalloc 199669369 4468
+4 small 1 glibc 107371483 2028
+4 small 4 mimalloc 491949329 6488
+4 small 4 jemalloc 531731054 4048
+4 small 4 glibc 393895506 2532
+4 small 4 ours 448293566 2344
+4 small 4 simple 286087 2408
+4 small 16 glibc 621422325 3884
+4 small 16 mimalloc 750328486 12632
+4 small 16 jemalloc 673989397 7336
+4 small 16 ours 568127968 4136
+4 small 16 simple 55498 4080
+4 mixed 1 glibc 14384855 34752
+4 mixed 1 ours 43007828 45300
+4 mixed 1 mimalloc 46627892 70016
+4 mixed 1 jemalloc 23689879 54840
+4 mixed 1 simple 86894 37844
+4 mixed 4 jemalloc 87911138 197124
+4 mixed 4 glibc 54850333 132132
+4 mixed 4 mimalloc 147339982 194948
+4 mixed 4 simple 35948 117800
+4 mixed 4 ours 151303105 173680
+4 mixed 16 jemalloc 115304422 777104
+4 mixed 16 mimalloc 150985769 713252
+4 mixed 16 glibc 55553982 518948
+4 mixed 16 simple 50897 238568
+4 mixed 16 ours 211579186 684404
+4 large 1 glibc 122013 20680
+4 large 1 jemalloc 1091644 26336
+4 large 1 simple 1976796 22428
+4 large 1 ours 262375 26740
+4 large 1 mimalloc 1187641 27060
+4 large 4 jemalloc 2232817 95292
+4 large 4 simple 581387 66384
+4 large 4 mimalloc 2520481 100768
+4 large 4 glibc 569141 68324
+4 large 4 ours 592259 93180
+4 large 16 mimalloc 2845455 264692
+4 large 16 ours 507867 357420
+4 large 16 glibc 567866 246388
+4 large 16 jemalloc 2719602 360256
+4 large 16 simple 174336 215848
+4 remote 1 simple 34827092 2264
+4 remote 1 glibc 44544539 2188
+4 remote 1 jemalloc 66008387 3628
+4 remote 1 ours 105990010 2340
+4 remote 1 mimalloc 205533508 6508
+4 remote 4 mimalloc 83666665 8620
+4 remote 4 jemalloc 126346143 8720
+4 remote 4 ours 63982071 5112
+4 remote 4 simple 4168433 4168
+4 remote 4 glibc 48816559 4456
+4 remote 16 jemalloc 89183930 60736
+4 remote 16 ours 50969744 13348
+4 remote 16 glibc 35112573 13784
+4 remote 16 mimalloc 62734454 25164
+4 remote 16 simple 140794 6260
+4 sqlite 1 jemalloc 0.375 0
+4 sqlite 1 simple 0.372 0
+4 sqlite 1 mimalloc 0.362 0
+4 sqlite 1 glibc 0.365 0
+4 sqlite 1 ours 0.376 0
+5 small 1 mimalloc 193979636 4528
+5 small 1 simple 4070231 2064
+5 small 1 ours 125934548 2088
+5 small 1 glibc 111865137 2164
+5 small 1 jemalloc 147119803 3396
+5 small 4 mimalloc 507428506 6612
+5 small 4 ours 457069953 2344
+5 small 4 jemalloc 525285840 4152
+5 small 4 simple 284886 2528
+5 small 4 glibc 400087429 2480
+5 small 16 mimalloc 817613275 12652
+5 small 16 glibc 587841759 3884
+5 small 16 simple 59297 4068
+5 small 16 jemalloc 779729597 7220
+5 small 16 ours 620822845 4004
+5 mixed 1 glibc 15080405 34876
+5 mixed 1 mimalloc 48048456 67968
+5 mixed 1 ours 45862965 45180
+5 mixed 1 simple 94544 37908
+5 mixed 1 jemalloc 25259134 54840
+5 mixed 4 glibc 60888230 132432
+5 mixed 4 jemalloc 93209127 204844
+5 mixed 4 mimalloc 160906384 195040
+5 mixed 4 ours 157015578 173560
+5 mixed 4 simple 36947 119852
+5 mixed 16 ours 227112906 685572
+5 mixed 16 glibc 60850468 519484
+5 mixed 16 mimalloc 160560789 715216
+5 mixed 16 simple 51098 241624
+5 mixed 16 jemalloc 127938130 769868
+5 large 1 glibc 119223 20828
+5 large 1 mimalloc 1174108 27008
+5 large 1 jemalloc 1073108 26576
+5 large 1 ours 253803 26740
+5 large 1 simple 2127657 22440
+5 large 4 mimalloc 2667733 100768
+5 large 4 simple 597988 66292
+5 large 4 ours 638824 94116
+5 large 4 glibc 735437 69332
+5 large 4 jemalloc 2163943 94376
+5 large 16 jemalloc 2788130 360524
+5 large 16 ours 495729 364268
+5 large 16 mimalloc 2773052 264624
+5 large 16 simple 170113 216668
+5 large 16 glibc 531854 242764
+5 remote 1 jemalloc 64633610 3632
+5 remote 1 glibc 45577243 2068
+5 remote 1 ours 106648885 2344
+5 remote 1 mimalloc 200215641 6524
+5 remote 1 simple 36520690 2328
+5 remote 4 simple 4162381 4096
+5 remote 4 jemalloc 134158506 7676
+5 remote 4 mimalloc 81677480 8612
+5 remote 4 glibc 51099867 4488
+5 remote 4 ours 63156059 4516
+5 remote 16 ours 61188990 13612
+5 remote 16 glibc 31553710 13364
+5 remote 16 mimalloc 63598719 23112
+5 remote 16 jemalloc 74861601 65088
+5 remote 16 simple 251374 7340
+5 sqlite 1 glibc 0.382 0
+5 sqlite 1 jemalloc 0.390 0
+5 sqlite 1 mimalloc 0.365 0
+5 sqlite 1 ours 0.382 0
+5 sqlite 1 simple 0.383 0
 
 # medians (lowest to highest), millions of pairs per second, and MiB at most; sqlite in seconds
-small    1  glibc      106.659  (95.519 to 123.576)        2 MiB
-small    1  jemalloc   141.790  (133.356 to 160.214)        3 MiB
-small    1  mimalloc   193.806  (189.029 to 239.159)        4 MiB
-small    1  simple       3.910  (3.574 to 4.059)        2 MiB
-small    1  ours       124.757  (116.169 to 149.014)        2 MiB
-small    4  glibc      391.899  (369.344 to 455.736)        2 MiB
-small    4  jemalloc   521.547  (472.863 to 583.471)        4 MiB
-small    4  mimalloc   504.416  (428.624 to 530.743)        6 MiB
-small    4  simple       0.289  (0.271 to 0.319)        2 MiB
-small    4  ours       454.633  (424.936 to 544.218)        2 MiB
-small   16  glibc      529.407  (366.402 to 751.598)        4 MiB
-small   16  jemalloc   704.401  (608.879 to 922.394)        7 MiB
-small   16  mimalloc   690.868  (635.390 to 894.408)       12 MiB
-small   16  simple       0.053  (0.052 to 0.060)        4 MiB
-small   16  ours       607.745  (506.415 to 779.498)        4 MiB
-mixed    1  glibc       14.785  (14.279 to 15.583)       34 MiB
-mixed    1  jemalloc    23.957  (20.220 to 25.218)       54 MiB
-mixed    1  mimalloc    48.016  (45.301 to 50.090)       66 MiB
-mixed    1  simple       0.083  (0.075 to 0.094)       37 MiB
-mixed    1  ours        44.849  (41.152 to 47.555)       44 MiB
-mixed    4  glibc       48.225  (22.512 to 59.962)      129 MiB
-mixed    4  jemalloc    74.053  (52.565 to 90.513)      199 MiB
-mixed    4  mimalloc   145.677  (123.655 to 160.033)      190 MiB
-mixed    4  simple       0.036  (0.029 to 0.036)      114 MiB
-mixed    4  ours       136.994  (106.333 to 158.525)      170 MiB
-mixed   16  glibc       55.529  (22.082 to 57.502)      507 MiB
-mixed   16  jemalloc   100.293  (77.266 to 105.946)      752 MiB
-mixed   16  mimalloc   151.199  (144.946 to 156.812)      695 MiB
-mixed   16  simple       0.050  (0.047 to 0.052)      231 MiB
-mixed   16  ours       200.071  (166.209 to 206.692)      668 MiB
-remote   1  glibc       45.384  (42.151 to 45.984)        2 MiB
-remote   1  jemalloc    65.474  (59.240 to 66.806)        3 MiB
-remote   1  mimalloc   194.163  (191.552 to 205.739)        6 MiB
-remote   1  simple      35.448  (33.540 to 35.963)        2 MiB
-remote   1  ours       104.941  (101.093 to 107.883)        2 MiB
-remote   4  glibc       43.308  (41.629 to 47.277)        4 MiB
-remote   4  jemalloc   112.349  (99.717 to 131.865)        9 MiB
-remote   4  mimalloc    78.557  (73.643 to 82.546)        8 MiB
-remote   4  simple       4.305  (3.527 to 4.513)        4 MiB
-remote   4  ours        60.192  (53.395 to 62.377)        5 MiB
-remote  16  glibc       31.405  (23.324 to 33.321)       13 MiB
-remote  16  jemalloc    68.146  (62.623 to 74.081)       73 MiB
-remote  16  mimalloc    58.838  (52.935 to 60.353)       23 MiB
-remote  16  simple       0.127  (0.076 to 0.157)        6 MiB
-remote  16  ours        46.232  (44.249 to 49.259)       13 MiB
-sqlite   1  glibc        0.375  (0.364 to 0.397)
-sqlite   1  jemalloc     0.380  (0.377 to 0.406)
-sqlite   1  mimalloc     0.370  (0.352 to 0.391)
-sqlite   1  simple       0.382  (0.365 to 0.417)
-sqlite   1  ours         0.398  (0.373 to 0.424)
+small    1  glibc      107.371  (105.113 to 121.863)        2 MiB
+small    1  jemalloc   142.222  (80.265 to 157.216)        3 MiB
+small    1  mimalloc   194.252  (193.585 to 228.556)        4 MiB
+small    1  simple       3.900  (3.795 to 4.157)        2 MiB
+small    1  ours       125.935  (117.865 to 144.499)        2 MiB
+small    4  glibc      393.896  (375.009 to 458.538)        2 MiB
+small    4  jemalloc   525.286  (465.823 to 531.731)        4 MiB
+small    4  mimalloc   507.429  (491.949 to 527.390)        6 MiB
+small    4  simple       0.288  (0.285 to 0.316)        2 MiB
+small    4  ours       462.807  (448.294 to 519.835)        2 MiB
+small   16  glibc      587.842  (532.715 to 656.598)        4 MiB
+small   16  jemalloc   673.989  (626.662 to 870.780)        7 MiB
+small   16  mimalloc   805.966  (650.192 to 817.613)       12 MiB
+small   16  simple       0.059  (0.055 to 0.064)        4 MiB
+small   16  ours       630.132  (568.128 to 786.249)        4 MiB
+mixed    1  glibc       14.879  (14.385 to 15.357)       34 MiB
+mixed    1  jemalloc    23.690  (22.682 to 25.300)       54 MiB
+mixed    1  mimalloc    48.048  (46.628 to 49.737)       66 MiB
+mixed    1  simple       0.087  (0.085 to 0.095)       37 MiB
+mixed    1  ours        43.733  (43.008 to 45.863)       44 MiB
+mixed    4  glibc       56.538  (54.850 to 60.888)      129 MiB
+mixed    4  jemalloc    87.911  (79.543 to 93.209)      200 MiB
+mixed    4  mimalloc   153.400  (147.340 to 160.906)      190 MiB
+mixed    4  simple       0.036  (0.036 to 0.037)      115 MiB
+mixed    4  ours       155.685  (151.303 to 157.270)      170 MiB
+mixed   16  glibc       55.970  (54.472 to 60.850)      507 MiB
+mixed   16  jemalloc   115.304  (93.011 to 127.938)      755 MiB
+mixed   16  mimalloc   160.561  (143.846 to 194.123)      698 MiB
+mixed   16  simple       0.051  (0.051 to 0.052)      236 MiB
+mixed   16  ours       176.468  (156.521 to 227.113)      668 MiB
+large    1  glibc        0.117  (0.115 to 0.122)       20 MiB
+large    1  jemalloc     0.938  (0.887 to 1.092)       26 MiB
+large    1  mimalloc     1.126  (1.114 to 1.188)       26 MiB
+large    1  simple       1.853  (1.549 to 2.128)       22 MiB
+large    1  ours         0.247  (0.239 to 0.262)       26 MiB
+large    4  glibc        0.569  (0.397 to 0.735)       67 MiB
+large    4  jemalloc     2.115  (1.988 to 2.233)       93 MiB
+large    4  mimalloc     2.312  (2.241 to 2.668)       98 MiB
+large    4  simple       0.534  (0.517 to 0.598)       65 MiB
+large    4  ours         0.614  (0.592 to 0.639)       92 MiB
+large   16  glibc        0.532  (0.501 to 0.578)      239 MiB
+large   16  jemalloc     2.685  (2.609 to 2.788)      352 MiB
+large   16  mimalloc     2.792  (2.773 to 2.845)      258 MiB
+large   16  simple       0.167  (0.156 to 0.174)      211 MiB
+large   16  ours         0.496  (0.462 to 0.508)      355 MiB
+remote   1  glibc       44.545  (43.448 to 45.577)        2 MiB
+remote   1  jemalloc    64.413  (48.883 to 66.008)        4 MiB
+remote   1  mimalloc   200.216  (182.116 to 205.534)        6 MiB
+remote   1  simple      34.175  (33.386 to 36.521)        2 MiB
+remote   1  ours       103.282  (96.924 to 106.649)        2 MiB
+remote   4  glibc       47.794  (43.447 to 51.100)        4 MiB
+remote   4  jemalloc   121.128  (117.058 to 134.159)        9 MiB
+remote   4  mimalloc    81.617  (72.803 to 83.667)        8 MiB
+remote   4  simple       4.168  (3.996 to 4.562)        4 MiB
+remote   4  ours        63.156  (61.617 to 63.982)        5 MiB
+remote  16  glibc       32.615  (31.554 to 35.113)       13 MiB
+remote  16  jemalloc    75.306  (68.611 to 89.184)       64 MiB
+remote  16  mimalloc    59.845  (58.024 to 63.599)       23 MiB
+remote  16  simple       0.155  (0.141 to 0.251)        6 MiB
+remote  16  ours        53.582  (46.982 to 61.189)       13 MiB
+sqlite   1  glibc        0.388  (0.365 to 0.408)
+sqlite   1  jemalloc     0.388  (0.375 to 0.394)
+sqlite   1  mimalloc     0.378  (0.362 to 0.389)
+sqlite   1  simple       0.381  (0.372 to 0.384)
+sqlite   1  ours         0.386  (0.376 to 0.397)

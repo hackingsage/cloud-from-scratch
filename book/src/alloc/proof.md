@@ -30,16 +30,20 @@ And ThreadSanitizer watches the thread tests once more. It notes for every acces
 >
 > All tests are green. That can mean two things. Which ones, and how can you tell them apart?
 
-Either the code is right, or the tests look in the wrong place. To find out, **break the code on purpose**. `make plant` does it seven times, each time in a fresh copy:
+Either the code is right, or the tests look in the wrong place. To find out, **break the code on purpose**. `make plant` does it eleven times, each time in a fresh copy. Before that, it runs the tests *without* a mistake. If they fail even then, catching one means nothing.
 
 | The mistake | Who noticed |
 |---|---|
 | a size gets a class that's too small | `classes`: "4097 gets class 47 of 4096" |
 | `calloc` doesn't clear blocks between 8 and 64 KiB | `calloc` |
+| `calloc` trusts a large block that was used before | `calloc` |
 | a full page never comes back into the list | `out_of_memory` |
+| `malloc` gives up although other heaps have free memory | `usable_again` |
+| `free` changes `errno` | `errno` |
 | no cleanup when a thread ends | `short_threads`: memory grows to 4 GB |
 | `remote` is written without compare and exchange | `producer_consumer`: memory grows |
 | `pending_next` is read too late | `producer_consumer`: memory grows, or it hangs |
+| our fork handlers aren't the first in line | `forks`: it hangs |
 | no handler for `fork` | `fork_busy`: a child waits forever |
 
 I ran it several times, and the last one **slipped through once in four runs**. A test that finds a mistake "usually" is a trap. One day it's green, and you believe it. After making the test nastier, it caught the mistake in eight of eight.
@@ -52,32 +56,41 @@ Millions of pairs of `malloc` and `free` per second, all threads together. More 
 
 | | Threads | glibc | jemalloc | mimalloc | **ours** |
 |---|---|---|---|---|---|
-| **small** | 1 | 107 | 142 | **194** | 125 |
-| 16 to 128 bytes | 4 | 392 | **522** | 504 | 455 |
-| | 16 | 529 | **704** | 691 | 608 |
-| **mixed** | 1 | 15 | 24 | **48** | 45 |
-| up to 32 KiB, 10,000 alive per thread | 4 | 48 | 74 | **146** | 137 |
-| | 16 | 56 | 100 | 151 | **200** |
-| **remote** | 1 | 45 | 65 | **194** | 105 |
-| another thread frees | 4 | 43 | **112** | 79 | 60 |
-| | 16 | 31 | **68** | 59 | 46 |
+| **small** | 1 | 107 | 142 | **194** | 126 |
+| 16 to 128 bytes | 4 | 394 | **525** | 507 | 463 |
+| | 16 | 588 | 674 | **806** | 630 |
+| **mixed** | 1 | 15 | 24 | **48** | 44 |
+| up to 32 KiB, 10,000 alive per thread | 4 | 57 | 88 | 153 | **156** |
+| | 16 | 56 | 115 | 161 | **176** |
+| **large** | 1 | 0.12 | 0.94 | **1.13** | 0.25 |
+| 64 KiB to 1 MB, 20 alive per thread | 4 | 0.57 | 2.12 | **2.31** | 0.61 |
+| | 16 | 0.53 | 2.69 | **2.79** | 0.50 |
+| **remote** | 1 | 45 | 64 | **200** | 103 |
+| the next thread frees (with one thread, itself) | 4 | 48 | **121** | 82 | 63 |
+| | 16 | 33 | **75** | 60 | 54 |
 
-And the most memory with 16 threads in `mixed`: glibc 507 MiB, ours 668, mimalloc 695, jemalloc 752.
+And the most memory with 16 threads in `mixed`: glibc 507 MiB, ours 668, mimalloc 698, jemalloc 755.
 
-**Where ours loses:** to mimalloc with one thread and small blocks, by a third, and when others free, where jemalloc is nearly twice as fast with 4 threads. jemalloc collects such blocks and returns them in batches. We go to the owner's page with each single one, and two processors fight over it.
+**Where ours loses:**
+
+- With **large** blocks, jemalloc and mimalloc are about four times as fast, and over five times with 16 threads. We keep only a few of them, and each one that we don't keep means new pages from Linux.
+- With **small** ones and a single thread, mimalloc is half as fast again.
+- When **others free**, jemalloc is nearly twice as fast with 4 threads. It collects such blocks and returns them in batches. We go to the owner's page with each single one, and two processors fight over it.
+
+There's one more surprise in the raw data. `simple`, our bad allocator, *wins* with large blocks and a single thread, with 1.85 million. It never gives anything back, so it never needs new pages. Being fast is easy if you ignore the price.
 
 **And in a real program?** SQLite inserting and sorting half a million rows:
 
 | glibc | jemalloc | mimalloc | simple | ours |
 |---|---|---|---|---|
-| 0.375 s | 0.380 s | 0.370 s | 0.382 s | 0.398 s |
+| 0.388 s | 0.388 s | 0.378 s | 0.381 s | 0.386 s |
 
 > [!IMPORTANT]
 > **Pause and predict**
 >
 > `simple` is 30 times slower than ours with small blocks and one thread. Why does SQLite hardly notice?
 
-Because SQLite hardly calls `malloc`. It manages its memory itself, in pages of its own. All five are within the noise of each other: ours took 0.373 to 0.424 seconds, and glibc 0.364 to 0.397. If your program doesn't spend its time in the allocator, a better allocator won't help you. *Measure that first.*
+Because SQLite hardly calls `malloc`. It manages its memory itself, in pages of its own. All five are within the noise of each other: ours took 0.376 to 0.397 seconds, and glibc 0.365 to 0.408. If your program doesn't spend its time in the allocator, a better allocator won't help you. *Measure that first.*
 
 ## The number that was too good
 
@@ -96,11 +109,17 @@ Now I build mimalloc from its source, and the benchmark asks where `malloc` real
 >
 > A benchmark always gives you a number. It never tells you *of what*. So prove that the thing you want to measure is really running, and be most suspicious of results that you like, or that look too regular.
 
+## What somebody else sees
+
+When everything above was done, all tests were green, and the seven mistakes that we had planted by then were caught. Then a reviewer who hadn't seen any of it before took a look, and found six real problems within minutes. `fork` could hang. `malloc` gave up too early. Large blocks were 600 times slower than glibc, and the benchmark simply stopped before that size.
+
+None of our tests could have found them, because we had written the tests with the same blind spots as the code. Four of the planted mistakes in the table are from that review. So test your tests, *and* show your work to somebody.
+
 ## The small print
 
 - Medians of five rounds of two seconds, in a Fedora VM with 8 virtual processors on a Core Ultra 9 185H. In each round, the order was shuffled.
 - With 16 threads on 8 processors, half of them are waiting at any time.
-- The laptop has fast and slow cores, and the VM doesn't know which it gets. Single rounds were off by a lot: glibc once managed 22 million in `mixed` with 4 threads, instead of 48. Ten more runs later on a quiet machine gave 48 to 56. That's why the table has medians, and the file has everything.
+- The laptop has fast and slow cores, and the VM doesn't know which it gets. Single rounds can be off by a lot: jemalloc once managed 80 million in `small` with one thread, instead of 142. That's why the table has medians, and the file has everything.
 - The blocks are replaced at random. Real programs have patterns, and allocators use them.
 
 > [!TIP]
@@ -110,7 +129,7 @@ Now I build mimalloc from its source, and the benchmark asks where `malloc` real
 >
 > ```bash
 > B=~/cloud-build/alloc
-> for mode in small mixed remote; do
+> for mode in small mixed large remote; do
 >     $B/bench $mode 4 2
 >     LD_PRELOAD=$B/liballoc.so $B/bench $mode 4 2
 > done
@@ -127,6 +146,6 @@ Now I build mimalloc from its source, and the benchmark asks where `malloc` real
 
 1. For example, let `alloc_slow` hand out one block more than fits (`carved <= capacity`). `out_of_memory` crashes, because the last block of the last page reaches beyond the segment.
 2. `free(a); free(b); free(a);` with blocks of the same size. `a` is then twice in the list, and two later calls of `malloc` return the same address. Nothing complains, until two parts of the program write to it. Noticing it would take a mark in each block, or a bit for each block in the page.
-3. "Twice as fast as jemalloc!" (mixed, 16 threads), and "nearly twice as fast as ours!" (remote, 4 threads). Both are true. Now you know how advertisements are made.
+3. "Three times as fast as glibc!" (mixed, 16 threads), and "over five times as fast as ours!" (large, 16 threads). Both are true. Now you know how advertisements are made.
 
 </details>

@@ -4,7 +4,7 @@
 
 [mimalloc](https://github.com/microsoft/mimalloc) comes from Microsoft Research and is used by many large programs. We followed its ideas, so you'll recognise a lot. All links go to version **3.7.3** from December 2026, commit `b6d7aea`. Newer versions will look different.
 
-It has about 37,000 lines, and ours has about 650. Don't try to read it from start to end. Nobody does. Take *one path* that you know, and follow it.
+It has about 37,000 lines, and ours has about 750. Don't try to read it from start to end. Nobody does. Take *one path* that you know, and follow it.
 
 ## Following `malloc`
 
@@ -31,7 +31,7 @@ And our trick for dividing? It's there as [`block_recip`](https://github.com/mic
 
 | | mimalloc 3.7.3 | Ours |
 |---|---|---|
-| A thread ends | gives up single pages; whoever [frees into one](https://github.com/microsoft/mimalloc/blob/v3.7.3/src/alloc/free.c#L756) can take it over | the whole heap waits for a new thread |
+| A thread ends | gives up single pages; other threads can [take them over](https://github.com/microsoft/mimalloc/blob/v3.7.3/src/alloc/free.c#L756) | the whole heap waits for a new thread |
 | Telling the owner about a freed block | not needed: the owner looks into its pages now and then | the `pending` list |
 | Many frees into other pages | [collected and sent in batches](https://github.com/microsoft/mimalloc/blob/v3.7.3/src/alloc/free.c#L988) | one at a time |
 | An empty page | [stays for a while](https://github.com/microsoft/mimalloc/blob/v3.7.3/src/alloc/page.c#L758), and its memory goes back later | goes back at once, except the last |
@@ -115,7 +115,7 @@ Either from a header in front of the block (glibc), or from the page that it lie
 <details>
 <summary><b>4. Why is an allocator with one lock slow, even if the lock is held only briefly?</b></summary>
 
-Waiting threads are put to sleep and woken up again by the kernel, which costs more than the work itself. And the cache lines with the lock and the list travel between the processors. In our test, 16 threads together were over 70 times slower than one.
+Waiting threads are put to sleep and woken up again by the kernel, which costs more than the work itself. And the cache lines with the lock and the list travel between the processors. In our test, 16 threads together were over 60 times slower than one.
 
 </details>
 

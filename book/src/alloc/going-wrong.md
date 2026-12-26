@@ -50,10 +50,10 @@ The second problem needs several threads. In this test, called `small`, each thr
 | Threads | simple, million pairs per second | glibc |
 |---|---|---|
 | 1 | 3.9 | 107 |
-| 4 | 0.29 | 392 |
-| 16 | 0.05 | 529 |
+| 4 | 0.29 | 394 |
+| 16 | 0.06 | 588 |
 
-It doesn't get faster, and it doesn't stay the same. With 16 threads, it's **over 70 times slower than with one**.
+It doesn't get faster, and it doesn't stay the same. With 16 threads, it's **over 60 times slower than with one**.
 
 You'd expect that threads wait for each other, and that only one can work at a time. But that would give 3.9 in each row. The rest comes from two things:
 
