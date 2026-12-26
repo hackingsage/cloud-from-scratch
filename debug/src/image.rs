@@ -158,7 +158,10 @@ impl Images {
     // ANCHOR: load
     pub fn load(p: &Process) -> Result<Images> {
         let maps = std::fs::read_to_string(format!("/proc/{}/maps", p.pid)).map_err(|e| Error(format!("can't see what's loaded: {e}")))?;
-        let program = std::fs::read_link(format!("/proc/{}/exe", p.pid)).unwrap_or_default();
+        // If somebody compiles the program again while it runs, Linux adds this to the name of the old file. That can
+        // happen between any two of these lines.
+        let undeleted = |name: &str| name.strip_suffix(" (deleted)").unwrap_or(name).to_string();
+        let program = undeleted(&std::fs::read_link(format!("/proc/{}/exe", p.pid)).unwrap_or_default().to_string_lossy());
         let mut list: Vec<Loaded> = Vec::new();
         let mut last = "";
         for line in maps.lines() {
@@ -173,7 +176,7 @@ impl Images {
             let hex = |s: &str| u64::from_str_radix(s, 16).unwrap_or(0);
             let Some((low, high)) = range.split_once('-').map(|(a, b)| (hex(a), hex(b))) else { continue };
             if name == last {
-                if let Some(l) = list.last_mut().filter(|l| l.image.path.as_os_str() == name) {
+                if let Some(l) = list.last_mut().filter(|l| l.image.path.as_os_str() == undeleted(name).as_str()) {
                     l.high = high;
                 }
                 continue;
@@ -186,9 +189,9 @@ impl Images {
                     i.path = name.into();
                     i
                 })
-            } else if Path::new(name) == program {
+            } else if undeleted(name) == program {
                 // This link still leads to the right file if somebody has compiled the program again.
-                Image::open(Path::new(&format!("/proc/{}/exe", p.pid)), Path::new(name))
+                Image::open(Path::new(&format!("/proc/{}/exe", p.pid)), Path::new(&program))
             } else if name.starts_with('/') && std::fs::metadata(name).is_ok_and(|m| m.ino().to_string() == inode) {
                 Image::open(Path::new(name), Path::new(name))
             } else {

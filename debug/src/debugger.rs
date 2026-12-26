@@ -3,9 +3,9 @@
 use crate::error::{Error, Result};
 use crate::fail;
 use crate::image::{Image, Images};
-use crate::place::Place;
+use crate::place::{self, Place};
 use crate::process::{Event, Process, Tid};
-use crate::values::Values;
+use crate::values::{Value, Values, Where};
 use crate::unwind::{self, Frame};
 use iced_x86::{Decoder, DecoderOptions, FlowControl, Instruction, Mnemonic};
 use std::ffi::OsString;
@@ -54,6 +54,19 @@ impl Spot {
     }
 }
 
+/// A variable that's being watched.
+pub struct Watch {
+    pub number: usize,
+    pub text: String,
+    slot: usize,
+    value: Value,
+    size: u64,
+    /// What was there when we last looked.
+    before: Vec<u8>,
+    /// If it's on the stack: which thread, where its function returns to, and how high the stack is then.
+    until: Option<Target>,
+}
+
 /// Why the program stands still, in words for the user.
 #[derive(Debug, Clone, PartialEq)]
 pub enum Stop {
@@ -62,6 +75,10 @@ pub enum Stop {
     /// One step, or what else was asked for, is done.
     Done,
     Interrupted,
+    /// Somebody wrote to a watched variable: its name, the old value and the new one.
+    Changed { name: String, old: String, new: String },
+    /// The function with this watched variable has returned.
+    OutOfScope(String),
     Exited(i32),
     Killed(i32),
 }
@@ -78,6 +95,7 @@ pub struct Debugger {
     /// The line of the backtrace that the user has chosen.
     pub selected: usize,
     pub points: Vec<Point>,
+    pub watches: Vec<Watch>,
     next_number: usize,
     target: Option<Target>,
 }
@@ -95,7 +113,7 @@ struct Target {
 
 impl Debugger {
     pub fn new(program: PathBuf, args: Vec<OsString>, env: Vec<(OsString, OsString)>, quiet: bool) -> Debugger {
-        Debugger { program, args, env, quiet, process: None, images: Images::default(), current: 0, selected: 0, points: Vec::new(), next_number: 1, target: None }
+        Debugger { program, args, env, quiet, process: None, images: Images::default(), current: 0, selected: 0, points: Vec::new(), watches: Vec::new(), next_number: 1, target: None }
     }
 
     pub fn join(pid: Tid) -> Result<Debugger> {
@@ -135,6 +153,10 @@ impl Debugger {
     // ANCHOR: begin
     fn begin(&mut self) -> Result<()> {
         self.current = self.process()?.pid;
+        if !self.watches.is_empty() {
+            println!("nothing is watched any more: the addresses meant something in the old program only");
+            self.watches.clear();
+        }
         let p = self.process_mut()?;
         // The kernel leaves a note for the loader about where the program begins. We read it too.
         // shortcut: code that libraries run while they're loaded comes before that, so nobody can stop there
@@ -320,7 +342,86 @@ impl Debugger {
         Ok(&self.points[self.points.len() - 1])
     }
 
+    // ---- Watching ----
+
+    // ANCHOR: add_watch
+    pub fn add_watch(&mut self, text: &str) -> Result<usize> {
+        let view = self.view()?;
+        let values = self.values()?;
+        let value = values.select(Some(&view), &place::Path::parse(text)?)?;
+        let size = self.images.size(value.ty);
+        let addr = match &value.at {
+            Where::Memory(addr) if value.bits.is_none() => *addr,
+            Where::Memory(_) => fail!("a bit field can't be watched, only whole bytes"),
+            Where::Bytes(_) => fail!("it's in a register at the moment, and only memory can be watched"),
+            Where::Gone(why) => fail!("{why}"),
+        };
+        if !matches!(size, 1 | 2 | 4 | 8) || !addr.is_multiple_of(size) {
+            fail!("the processor can watch 1, 2, 4 or 8 bytes, and this has {size}. Watch a part of it");
+        }
+        let before = values.bytes(&value, size)?;
+        let Some(slot) = (0..4).find(|&s| self.watches.iter().all(|w| w.slot != s)) else { fail!("the processor can watch only four places at once") };
+
+        // If it's on the stack, it lives only as long as its function.
+        let tid = self.current;
+        let (frames, _) = unwind::callers(self.process()?, &self.images, tid)?;
+        let on_stack = frames.first().and_then(|f| f.registers[unwind::RSP]).is_some_and(|sp| addr >= sp.saturating_sub(128));
+        let owner = frames.iter().position(|f| f.cfa.is_some_and(|cfa| addr < cfa)).filter(|_| on_stack);
+        let until = owner.and_then(|i| Some(Target { tid, addr: frames.get(i + 1)?.pc, above: frames[i].cfa?.wrapping_sub(8) }));
+
+        let p = self.process_mut()?;
+        if let Err(e) = p.set_watch(slot, Some((addr, size as u8))) {
+            let _ = p.set_watch(slot, None);
+            return Err(e);
+        }
+        if let Some(t) = until {
+            p.set_breakpoint(t.addr)?;
+        }
+        let number = self.next_number;
+        self.next_number += 1;
+        self.watches.push(Watch { number, text: text.trim().into(), slot, value, size, before, until });
+        Ok(number)
+    }
+    // ANCHOR_END: add_watch
+
+    fn drop_watch(&mut self, index: usize) -> Result<Watch> {
+        let w = self.watches.remove(index);
+        if let Some(p) = &mut self.process {
+            p.set_watch(w.slot, None)?;
+            if let Some(t) = w.until {
+                p.remove_breakpoint(t.addr)?;
+            }
+        }
+        Ok(w)
+    }
+
+    /// The old and the new value, if it's different from when we last looked.
+    fn look_again(&mut self, index: usize) -> Option<(String, String)> {
+        let w = &self.watches[index];
+        let values = self.values().ok()?;
+        let now = values.bytes(&w.value, w.size).ok()?;
+        if now == w.before {
+            return None;
+        }
+        let old = Value { at: Where::Bytes(w.before.iter().map(|&b| Some(b)).collect()), ..w.value.clone() };
+        let result = (values.show(&old), values.show(&w.value));
+        self.watches[index].before = now;
+        Some(result)
+    }
+
+    /// Changes that the processor didn't notice, because no instruction of the program made them.
+    // shortcut: only seen at the next stop; the calls into the kernel that write to memory could be followed one by one
+    pub fn silent_changes(&mut self) -> Vec<(String, String, String)> {
+        if self.process.as_ref().is_none_or(|p| p.has_events()) {
+            return Vec::new(); // the event that explains it may still be waiting
+        }
+        (0..self.watches.len()).filter_map(|i| self.look_again(i).map(|(old, new)| (self.watches[i].text.clone(), old, new))).collect()
+    }
+
     pub fn delete_point(&mut self, number: usize) -> Result<()> {
+        if let Some(i) = self.watches.iter().position(|w| w.number == number) {
+            return self.drop_watch(i).map(|_| ());
+        }
         let Some(i) = self.points.iter().position(|p| p.number == number) else { fail!("there's no breakpoint {number}") };
         let point = self.points.remove(i);
         if let Some(p) = &mut self.process {
@@ -547,15 +648,27 @@ impl Debugger {
     /// Does the user want to know about this event?
     fn judge(&mut self, tid: Tid, event: Event) -> Result<Option<Stop>> {
         let stop = match event {
-            Event::Step | Event::ThreadExited | Event::Watch(_) => return Ok(None),
+            Event::Step | Event::ThreadExited => return Ok(None),
+            Event::Watch(slot) => {
+                let Some(i) = self.watches.iter().position(|w| w.slot == slot) else { return Ok(None) };
+                let Some((old, new)) = self.look_again(i) else { return Ok(None) }; // written, but the same as before
+                Stop::Changed { name: self.watches[i].text.clone(), old, new }
+            }
             Event::Breakpoint(addr) => {
                 let numbers: Vec<usize> = self.points.iter().filter(|p| p.addrs.contains(&addr)).map(|p| p.number).collect();
+                let returned = |w: &Watch| w.until.is_some_and(|t| t.tid == tid && t.addr == addr && self.process().and_then(|p| p.regs(tid)).is_ok_and(|r| r.rsp > t.above));
+                if let Some(i) = self.watches.iter().position(returned) {
+                    let name = self.drop_watch(i)?.text;
+                    self.current = tid;
+                    return Ok(Some(Stop::OutOfScope(name)));
+                }
                 let hit = |t: Target| t.tid == tid && t.addr == addr && self.process().and_then(|p| p.regs(tid)).is_ok_and(|r| r.rsp > t.above);
                 if numbers.is_empty() && self.target.is_some_and(hit) {
                     self.current = tid;
                     return Ok(Some(Stop::Done));
                 }
-                if numbers.is_empty() && self.target.is_some_and(|t| t.addr == addr) {
+                let ours = self.target.is_some_and(|t| t.addr == addr) || self.watches.iter().any(|w| w.until.is_some_and(|t| t.addr == addr));
+                if numbers.is_empty() && ours {
                     // Somebody else, or a deeper call. It goes on, but must get past the `int3` first.
                     if let Some(t) = self.process_mut()?.threads.get_mut(&tid) {
                         t.reported = Some(addr);
@@ -579,10 +692,12 @@ impl Debugger {
             }
             Event::Exited(code) => {
                 self.process = None;
+                self.watches.clear();
                 return Ok(Some(Stop::Exited(code)));
             }
             Event::Killed(signal) => {
                 self.process = None;
+                self.watches.clear();
                 return Ok(Some(Stop::Killed(signal)));
             }
         };

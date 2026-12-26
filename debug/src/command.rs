@@ -18,8 +18,9 @@ const HELP: &[(&str, &str)] = &[
     ("finish", "until this function has returned"),
     ("stepi", "one instruction"),
     ("break PLACE", "stop there. A place is FUNCTION, FILE:LINE or *ADDRESS"),
-    ("breakpoints", "list them"),
-    ("delete N", "remove breakpoint N"),
+    ("watch VARIABLE", "stop when somebody changes it"),
+    ("breakpoints", "list them, and what's watched"),
+    ("delete N", "remove number N of them"),
     ("print VARIABLE", "also a part of it: cart->prices[2], *cart, cart->owner"),
     ("locals", "all variables of this function"),
     ("backtrace", "who called this function, and who called them"),
@@ -117,6 +118,13 @@ impl Session {
                 for p in &self.dbg.points {
                     println!("{}  {}  {}", p.number, p.place, p.text);
                 }
+                for w in &self.dbg.watches {
+                    println!("{}  watching {}", w.number, w.text);
+                }
+            }
+            Some("watch") => {
+                let number = self.dbg.add_watch(rest)?;
+                println!("watching {rest}, number {number}");
             }
             Some("delete") => self.dbg.delete_point(number(rest)? as usize)?,
             Some("backtrace") => {
@@ -238,6 +246,9 @@ impl Session {
     }
 
     fn tell(&mut self, stop: Stop) {
+        for (name, old, new) in self.dbg.silent_changes() {
+            println!("{name} changed from {old} to {new}, but not by an instruction of the program. The kernel can do that, for instance in `read`");
+        }
         let number = self.dbg.process().ok().and_then(|p| p.threads.get(&self.dbg.current)).map_or(0, |t| t.number);
         let what = match stop {
             Stop::Exited(code) => return println!("exited with code {code}"),
@@ -249,6 +260,19 @@ impl Session {
             Stop::Signal { number, addr: Some(addr) } => format!("got {} at {addr:#x}", signal_name(number)),
             Stop::Signal { number, addr: None } => format!("got {}", signal_name(number)),
             Stop::Interrupted => "interrupted".into(),
+            Stop::Changed { name, old, new } => {
+                println!("thread {number} changed {name}: {old} -> {new}");
+                // The processor stops behind the instruction that did it. That may be the next line already.
+                if let Ok(mut view) = self.dbg.view() {
+                    if let Some(spot) = self.dbg.spots(view.frame.pc, true).into_iter().next() {
+                        (view.spot, view.depth, view.frame.caller) = (spot, 0, true); // the arguments from there, too
+                    }
+                    println!("  {}", self.describe(&view));
+                    self.show_source(&view.spot);
+                }
+                return;
+            }
+            Stop::OutOfScope(name) => format!("stopped, because {name} is gone: its function has returned"),
             Stop::Done => "stopped".into(),
         };
         match self.dbg.view() {
