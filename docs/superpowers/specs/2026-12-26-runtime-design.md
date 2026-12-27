@@ -1,6 +1,6 @@
 # Project 3, the async runtime: design
 
-Status: waiting for Arul's approval.
+Status: approved by Arul on 2026-12-27, with approach A.
 
 Part of [A Cloud From Scratch](2026-12-26-cloud-from-scratch-design.md). Its rules for the repo, the book, dependencies and measurements apply here too.
 
@@ -36,7 +36,7 @@ waiting task gets woken, and how threads share work without losing any.
 
 | | Trade-off | |
 |---|---|---|
-| A. By hand, on the standard library and `libc` | Tasks, queues, timers and `epoll` are ours. The most to learn, and the most to get wrong, so it needs the strictest tests | **Claude's recommendation** |
+| A. By hand, on the standard library and `libc` | Tasks, queues, timers and `epoll` are ours. The most to learn, and the most to get wrong, so it needs the strictest tests | **Picked by Arul** |
 | B. The scheduler by hand, libraries for `epoll` and the queues (`polling`, `crossbeam-deque`) | Less code. But the lost wakeups are exactly where these parts meet, and half of that would be somebody else's | |
 | C. One thread per processor with `io_uring`, nothing shared | Modern and fast for some servers. But no work stealing, and further away from Tokio, which you'd meet in a job | |
 
