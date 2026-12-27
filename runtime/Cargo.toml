@@ -1,0 +1,17 @@
+[package]
+name = "runtime"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.100"
+license = "MIT"
+description = "A small async runtime for x86-64 Linux, made for learning"
+
+[dependencies]
+libc = "0.2"
+
+# Only for the tests that try every order of the threads:  RUSTFLAGS="--cfg every_order" cargo test --release --lib every_order
+[target.'cfg(every_order)'.dependencies]
+loom = { version = "0.7", features = ["futures"] }
+
+[lints.rust]
+unexpected_cfgs = { level = "warn", check-cfg = ["cfg(every_order)"] }
