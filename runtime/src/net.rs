@@ -176,6 +176,15 @@ impl TcpStream {
         self.0.poll_write_with(cx, |mut s| s.write(data))
     }
 
+    /// For other ways to write, such as several pieces at once.
+    pub fn poll_write_with<R>(
+        &self,
+        cx: &mut Context,
+        try_it: impl FnMut(&std::net::TcpStream) -> io::Result<R>,
+    ) -> Poll<io::Result<R>> {
+        self.0.poll_write_with(cx, try_it)
+    }
+
     pub fn shutdown(&self, how: Shutdown) -> io::Result<()> {
         self.0.io.shutdown(how)
     }

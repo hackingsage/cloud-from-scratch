@@ -9,6 +9,10 @@ description = "A small async runtime for x86-64 Linux, made for learning"
 [dependencies]
 libc = "0.2"
 
+[dev-dependencies]
+hyper = { version = "1.13", features = ["http1", "server"] }
+tokio = { version = "1.55", features = ["rt"] } # only to check that it isn't running
+
 # Only for the tests that try every order of the threads:  RUSTFLAGS="--cfg every_order" cargo test --release --lib every_order
 [target.'cfg(every_order)'.dependencies]
 loom = { version = "0.7", features = ["futures"] }
