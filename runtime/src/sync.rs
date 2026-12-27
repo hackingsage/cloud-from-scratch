@@ -3,13 +3,13 @@
 
 #[cfg(not(every_order))]
 pub(crate) use std::sync::{
-    Mutex, MutexGuard,
+    Condvar, Mutex, MutexGuard,
     atomic::{AtomicU32, AtomicU64, AtomicUsize, fence},
 };
 
 #[cfg(every_order)]
 pub(crate) use loom::sync::{
-    Mutex, MutexGuard,
+    Condvar, Mutex, MutexGuard,
     atomic::{AtomicU32, AtomicU64, AtomicUsize, fence},
 };
 
@@ -39,4 +39,8 @@ impl<T> UnsafeCell<T> {
 /// A panic while somebody holds a lock is that task's problem. What we keep behind locks is always left in order.
 pub(crate) fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
     mutex.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
+}
+
+pub(crate) fn wait<'a, T>(alarm: &Condvar, guard: MutexGuard<'a, T>) -> MutexGuard<'a, T> {
+    alarm.wait(guard).unwrap_or_else(|poisoned| poisoned.into_inner())
 }

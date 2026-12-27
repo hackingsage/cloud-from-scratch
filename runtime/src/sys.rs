@@ -2,6 +2,7 @@
 
 use std::fs::File;
 use std::io::{self, Read, Write};
+use std::net::{SocketAddr, TcpStream};
 use std::os::fd::{AsRawFd, BorrowedFd, FromRawFd, OwnedFd};
 use std::time::Duration;
 
@@ -35,6 +36,10 @@ impl Epoll {
 
     pub fn change(&self, file: BorrowedFd, events: libc::c_int, token: u64) -> io::Result<()> {
         self.control(libc::EPOLL_CTL_MOD, file, events, token)
+    }
+
+    pub fn remove(&self, file: BorrowedFd) -> io::Result<()> {
+        self.control(libc::EPOLL_CTL_DEL, file, 0, 0)
     }
 
     /// Sleeps until something happens, or `longest` is over. `None` is forever.
@@ -72,5 +77,49 @@ impl Doorbell {
 
     pub fn answer(&self) {
         let _ = (&self.0).read(&mut [0; 8]);
+    }
+}
+
+/// From now on, reading and writing say `WouldBlock` instead of waiting.
+pub(crate) fn never_block(file: BorrowedFd) -> io::Result<()> {
+    let mut on: libc::c_int = 1;
+    // SAFETY: Linux only reads this number, and only during the call.
+    check(unsafe { libc::ioctl(file.as_raw_fd(), libc::FIONBIO, &mut on) }).map(drop)
+}
+
+/// Begins to connect, and doesn't wait until that's done. `std` can't do that.
+pub(crate) fn begin_connect(to: SocketAddr) -> io::Result<TcpStream> {
+    let family = if to.is_ipv4() { libc::AF_INET } else { libc::AF_INET6 };
+    let kind = libc::SOCK_STREAM | libc::SOCK_NONBLOCK | libc::SOCK_CLOEXEC;
+    let fd = check(unsafe { libc::socket(family, kind, 0) })?;
+    // SAFETY: it's new, so it's ours.
+    let stream = TcpStream::from(unsafe { OwnedFd::from_raw_fd(fd) });
+    let result = match to {
+        SocketAddr::V4(to) => {
+            let address = libc::sockaddr_in {
+                sin_family: libc::AF_INET as libc::sa_family_t,
+                sin_port: to.port().to_be(),
+                sin_addr: libc::in_addr { s_addr: u32::from_ne_bytes(to.ip().octets()) },
+                sin_zero: [0; 8],
+            };
+            // SAFETY: the address lives until the call returns, and the size is its own.
+            unsafe { libc::connect(fd, (&raw const address).cast(), size_of_val(&address) as u32) }
+        }
+        SocketAddr::V6(to) => {
+            let address = libc::sockaddr_in6 {
+                sin6_family: libc::AF_INET6 as libc::sa_family_t,
+                sin6_port: to.port().to_be(),
+                sin6_flowinfo: to.flowinfo(),
+                sin6_addr: libc::in6_addr { s6_addr: to.ip().octets() },
+                sin6_scope_id: to.scope_id(),
+            };
+            // SAFETY: as above.
+            unsafe { libc::connect(fd, (&raw const address).cast(), size_of_val(&address) as u32) }
+        }
+    };
+    match check(result) {
+        // Interrupted means for `connect`: it goes on by itself.
+        Err(e) if ![Some(libc::EINPROGRESS), Some(libc::EINTR)].contains(&e.raw_os_error()) => Err(e),
+        _ => Ok(stream),
     }
 }

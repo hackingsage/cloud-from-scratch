@@ -174,3 +174,73 @@ fn push_while_stolen() {
         exactly(all, 6);
     });
 }
+
+// ---- Falling asleep ----
+
+/// Two workers without work, and a task that arrives. If it's lost, both sleep forever, and `loom` says "deadlock".
+#[test]
+fn push_against_sleep() {
+    use crate::idle::{Decision, Idle};
+    model(|| {
+        let idle = Arc::new(Idle::new(2));
+        let work = Arc::new(AtomicUsize::new(0));
+        let worker = |me: usize| {
+            let (idle, work) = (idle.clone(), work.clone());
+            thread::spawn(move || {
+                let mut searching = idle.start_searching();
+                loop {
+                    if work.load(Relaxed) > 0 {
+                        if searching {
+                            idle.stop_searching();
+                        }
+                        idle.call_one(|| ()); // for the other one, so that both can end
+                        return;
+                    }
+                    let nothing = || work.load(Relaxed) == 0;
+                    searching = match idle.lie_down(me, searching, nothing) {
+                        Decision::Sleep => {
+                            idle.sleep(me);
+                            true
+                        }
+                        Decision::StayUp { searching } => searching,
+                    };
+                }
+            })
+        };
+        let workers = [worker(0), worker(1)];
+        work.store(1, Relaxed);
+        idle.call_one(|| ());
+        workers.into_iter().for_each(|w| w.join().unwrap());
+    });
+}
+
+// ---- The channel ----
+
+#[test]
+fn send_against_recv() {
+    model(|| {
+        let (sender, mut receiver) = crate::channel(1);
+        let other = thread::spawn(move || {
+            loom::future::block_on(async {
+                sender.send(0).await.unwrap();
+                sender.send(1).await.unwrap();
+            })
+        });
+        let all = loom::future::block_on(async { (receiver.recv().await, receiver.recv().await) });
+        assert_eq!(all, (Some(0), Some(1)));
+        other.join().unwrap();
+    });
+}
+
+#[test]
+fn last_sender_leaves() {
+    model(|| {
+        let (sender, mut receiver) = crate::channel::<()>(1);
+        let second = sender.clone();
+        let other = thread::spawn(move || drop(second));
+        let last = thread::spawn(move || drop(sender));
+        assert_eq!(loom::future::block_on(receiver.recv()), None);
+        other.join().unwrap();
+        last.join().unwrap();
+    });
+}

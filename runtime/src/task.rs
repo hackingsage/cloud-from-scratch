@@ -273,6 +273,22 @@ impl std::fmt::Display for JoinError {
 
 impl std::error::Error for JoinError {}
 
+/// The handle of a task that never began, because the runtime was about to end.
+pub(crate) fn never<T: Send + 'static>() -> JoinHandle<T> {
+    struct Never;
+    impl<T> Join<T> for Never {
+        fn poll_end(&self, _: &mut Context) -> Poll<Result<T, JoinError>> {
+            Poll::Ready(Err(JoinError::Aborted))
+        }
+        fn is_done(&self) -> bool {
+            true
+        }
+        fn abort(self: Arc<Self>) {}
+        fn forget(&self) {}
+    }
+    JoinHandle(Arc::new(Never))
+}
+
 /// A new task. It's handed to the scheduler at once.
 pub(crate) fn new<F, S>(id: u64, future: F, scheduler: Arc<S>) -> (TaskRef, JoinHandle<F::Output>)
 where

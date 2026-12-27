@@ -1,5 +1,6 @@
 #![allow(dead_code)] // each test file uses only some of these
 
+use std::io::Write;
 use std::process::Command;
 use std::sync::mpsc;
 use std::time::{Duration, Instant};
@@ -10,7 +11,8 @@ pub fn within<T>(seconds: u64, f: impl FnOnce() -> T) -> T {
     let name = std::thread::current().name().unwrap_or("?").to_string();
     std::thread::spawn(move || {
         if wait.recv_timeout(Duration::from_secs(seconds)) == Err(mpsc::RecvTimeoutError::Timeout) {
-            eprintln!("\n{name} HANGS: not done after {seconds} seconds");
+            // Not with `eprintln!`: the test program would keep that for later, and there's no later.
+            let _ = writeln!(std::io::stderr(), "\n{name} HANGS: not done after {seconds} seconds");
             std::process::abort();
         }
     });

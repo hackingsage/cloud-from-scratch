@@ -1,13 +1,26 @@
 //! A small async runtime, made for learning. The book explains it: Part III of "A Cloud From Scratch".
 #![deny(unsafe_op_in_unsafe_fn)]
+#![cfg_attr(every_order, allow(dead_code, unused_imports))]
 
-pub mod simple;
-mod sys;
-#[allow(dead_code)] // for now
+mod blocking;
+mod channel;
+mod idle;
+pub mod net;
 mod queue;
-#[allow(dead_code)]
+mod reactor;
+mod scheduler;
+pub mod simple;
 mod sync;
-#[allow(dead_code)]
+mod sys;
 mod task;
+mod time;
+mod turns;
 #[cfg(test)]
 mod tests;
+
+pub use blocking::unblock;
+pub use channel::{Closed, Receiver, Sender, channel};
+pub use scheduler::{Builder, block_on, spawn};
+pub use task::{JoinError, JoinHandle};
+pub use time::{Elapsed, Sleep, sleep, sleep_until, timeout};
+pub use turns::{Either, race, yield_now};
