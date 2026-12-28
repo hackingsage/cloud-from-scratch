@@ -1,0 +1,12 @@
+caught by: long_task_does_not_block_others
+--- a/src/scheduler.rs
++++ b/src/scheduler.rs
+@@ -219,7 +219,7 @@
+         if self.shared.idle.nobody_sleeps() {
+             return;
+         }
+-        if self.shared.work_in_sight() || !self.shared.reactor.is_held() {
++        if self.shared.work_in_sight() {
+             self.shared.idle.call_one(|| self.shared.reactor.interrupt());
+         }
+     }

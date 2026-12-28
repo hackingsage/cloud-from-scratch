@@ -1,0 +1,12 @@
+caught by: shared_queue_is_not_forgotten
+--- a/src/scheduler.rs
++++ b/src/scheduler.rs
+@@ -164,7 +164,7 @@
+             count = count.wrapping_add(1);
+             // Now and then the others get their turn, even if our own queue never gets empty.
+             let mut task = None;
+-            if greedy || count.is_multiple_of(61) {
++            if greedy && count > 0 {
+                 self.visit_reactor();
+                 task = with_own(|own| self.shared.take(own, false));
+             }

@@ -109,7 +109,8 @@ impl Runtime {
     // ANCHOR: wait
     /// Sleeps until a file or a timer is ready. Looks only briefly if there are tasks that could run.
     fn wait(&self) {
-        let next = self.timers.borrow().keys().next().map(|(at, _)| at.saturating_duration_since(Instant::now()));
+        let next =
+            self.timers.borrow().keys().next().map(|(at, _)| at.saturating_duration_since(Instant::now()));
         let longest = if self.shared.ready.lock().unwrap().is_empty() { next } else { Some(Duration::ZERO) };
         let mut space: [Happened; 64] = [NOTHING; 64];
         for event in self.epoll.wait(&mut space, longest).expect("epoll_wait") {
@@ -129,7 +130,9 @@ impl Runtime {
         let token = file.as_raw_fd() as u64;
         self.files.borrow_mut().insert(token, waker.clone());
         match self.epoll.change(file, events | libc::EPOLLONESHOT, token) {
-            Err(e) if e.kind() == io::ErrorKind::NotFound => self.epoll.add(file, events | libc::EPOLLONESHOT, token),
+            Err(e) if e.kind() == io::ErrorKind::NotFound => {
+                self.epoll.add(file, events | libc::EPOLLONESHOT, token)
+            }
             result => result,
         }
     }
@@ -178,7 +181,11 @@ pub async fn sleep(time: Duration) {
 
 // ANCHOR: until
 /// Tries, and as long as the answer is "it would block", waits until the file is ready and tries again.
-async fn until<R>(file: impl AsFd, events: libc::c_int, mut try_it: impl FnMut() -> io::Result<R>) -> io::Result<R> {
+async fn until<R>(
+    file: impl AsFd,
+    events: libc::c_int,
+    mut try_it: impl FnMut() -> io::Result<R>,
+) -> io::Result<R> {
     std::future::poll_fn(|cx| {
         loop {
             match try_it() {

@@ -23,7 +23,13 @@ impl Epoll {
         Ok(Epoll(unsafe { OwnedFd::from_raw_fd(fd) }))
     }
 
-    fn control(&self, what: libc::c_int, file: BorrowedFd, events: libc::c_int, token: u64) -> io::Result<()> {
+    fn control(
+        &self,
+        what: libc::c_int,
+        file: BorrowedFd,
+        events: libc::c_int,
+        token: u64,
+    ) -> io::Result<()> {
         let mut event = Happened { events: events as u32, u64: token };
         // SAFETY: both files are open as long as they're borrowed, and `event` lives until the call returns.
         check(unsafe { libc::epoll_ctl(self.0.as_raw_fd(), what, file.as_raw_fd(), &mut event) }).map(drop)
@@ -43,13 +49,16 @@ impl Epoll {
     }
 
     /// Sleeps until something happens, or `longest` is over. `None` is forever.
-    pub fn wait<'a>(&self, space: &'a mut [Happened], longest: Option<Duration>) -> io::Result<&'a [Happened]> {
+    pub fn wait<'a>(
+        &self,
+        space: &'a mut [Happened],
+        longest: Option<Duration>,
+    ) -> io::Result<&'a [Happened]> {
         // Rounded up: waking up too early would mean to ask again and again until it's time.
         let millis = longest.map_or(-1, |d| d.as_nanos().div_ceil(1_000_000).min(i32::MAX as u128) as i32);
         // SAFETY: Linux writes at most as many entries as we say, and there's space for them.
-        let count = unsafe {
-            libc::epoll_wait(self.0.as_raw_fd(), space.as_mut_ptr(), space.len() as i32, millis)
-        };
+        let count =
+            unsafe { libc::epoll_wait(self.0.as_raw_fd(), space.as_mut_ptr(), space.len() as i32, millis) };
         match check(count) {
             Ok(count) => Ok(&space[..count as usize]),
             Err(e) if e.kind() == io::ErrorKind::Interrupted => Ok(&[]),

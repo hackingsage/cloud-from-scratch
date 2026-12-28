@@ -201,7 +201,9 @@ impl Worker {
         let first = self.random as usize % count;
         let mut others = (0..count).map(|i| (first + i) % count).filter(|&i| i != self.me);
         with_own(|own| {
-            others.find_map(|i| self.shared.stealers[i].steal_into(own)).or_else(|| self.shared.take(own, true))
+            others
+                .find_map(|i| self.shared.stealers[i].steal_into(own))
+                .or_else(|| self.shared.take(own, true))
         })
     }
     // ANCHOR_END: find
@@ -321,7 +323,8 @@ impl Builder {
                 let own = Some(own);
                 HERE.set(Some(Here { shared: shared.clone(), own, quiet: false }));
                 let random = 0x9E37_79B9u32.wrapping_mul(me as u32 + 1);
-                Worker { shared, me, searching: false, left_reactor: false, random, woken: Vec::new() }.work();
+                Worker { shared, me, searching: false, left_reactor: false, random, woken: Vec::new() }
+                    .work();
                 HERE.take();
             };
             let worker = thread::Builder::new().name(format!("worker {me}")).spawn(work);

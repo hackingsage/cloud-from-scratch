@@ -13,10 +13,10 @@ pub mod simple;
 mod sync;
 mod sys;
 mod task;
-mod time;
-mod turns;
 #[cfg(test)]
 mod tests;
+mod time;
+mod turns;
 
 pub use blocking::unblock;
 pub use channel::{Closed, Receiver, Sender, channel};

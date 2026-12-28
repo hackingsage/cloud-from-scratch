@@ -151,6 +151,23 @@ fn half_closed() {
 }
 
 #[test]
+fn data_and_the_end_together() {
+    // Linux tells us about both at once, before we read. After the data, nothing new will ever happen here.
+    within(5, || {
+        block_on(async {
+            let (a, b) = pair().await;
+            b.write_all(b"bye").await.unwrap();
+            drop(b);
+            sleep(50 * MS).await;
+            let mut buffer = [0; 10];
+            assert_eq!(a.read(&mut buffer).await.unwrap(), 3);
+            assert_eq!(a.read(&mut buffer).await.unwrap(), 0);
+            assert_eq!(a.read(&mut buffer).await.unwrap(), 0);
+        })
+    });
+}
+
+#[test]
 fn edge_between_try_and_wait() {
     // Single bytes, there and back. Each one arrives at some moment around "nothing here, so I'll wait".
     within(40, || {
@@ -332,7 +349,8 @@ fn out_of_files() {
                 }
             });
             // Client and server share the limit. In the end, connections are open that the server can't accept.
-            let mut clients: Vec<_> = std::iter::from_fn(|| std::net::TcpStream::connect(address).ok()).collect();
+            let mut clients: Vec<_> =
+                std::iter::from_fn(|| std::net::TcpStream::connect(address).ok()).collect();
             assert!(clients.len() > 20);
             sleep(200 * MS).await;
             let before = processor_time();

@@ -39,7 +39,9 @@ fn answers() {
         let ask = |path| ask(&mut TcpStream::connect(address).unwrap(), path);
         assert!(ask("/").ends_with("\r\n\r\nHello from a runtime made by hand.\n"));
         assert!(ask("/file/Cargo.toml").ends_with(include_str!("../Cargo.toml")));
-        for path in ["/file/", "/file/src", "/file/../Cargo.toml", "/file/.hidden", "/file/src/lib.rs", "/nothing"] {
+        for path in
+            ["/file/", "/file/src", "/file/../Cargo.toml", "/file/.hidden", "/file/src/lib.rs", "/nothing"]
+        {
             assert!(ask(path).starts_with("HTTP/1.1 404"), "{path}");
         }
         let (time, answer) = took(|| ask("/slow"));

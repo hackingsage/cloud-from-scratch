@@ -1,0 +1,12 @@
+caught by: only_one_at_a_time
+--- a/src/reactor.rs
++++ b/src/reactor.rs
+@@ -65,7 +65,7 @@
+ 
+     pub fn try_hold(&self) -> Option<Turn<'_>> {
+         // Not `then_some`: that would build a Turn in any case, and dropping it opens the reactor for others.
+-        (!self.held.swap(true, AcqRel)).then(|| Turn(self))
++        (!self.held.swap(true, AcqRel)).then_some(Turn(self))
+     }
+ 
+     pub fn is_held(&self) -> bool {

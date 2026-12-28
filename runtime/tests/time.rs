@@ -55,7 +55,7 @@ fn in_order() {
 #[test]
 fn earlier_timer_interrupts() {
     let (time, _) = took(|| {
-        within(9, || {
+        within(3, || {
             block_on(async {
                 let _long = spawn(sleep(Duration::from_secs(10)));
                 std::thread::sleep(50 * MS); // now a worker waits at the reactor, for 10 seconds
@@ -71,7 +71,14 @@ fn timeout_both_ways() {
     within(5, || {
         block_on(async {
             assert_eq!(timeout(1000 * MS, async { 5 }).await, Ok(5));
-            assert_eq!(timeout(1000 * MS, async { sleep(5 * MS).await; 6 }).await, Ok(6));
+            assert_eq!(
+                timeout(1000 * MS, async {
+                    sleep(5 * MS).await;
+                    6
+                })
+                .await,
+                Ok(6)
+            );
             let error = timeout(5 * MS, pending::<()>()).await.unwrap_err();
             assert_eq!(error.to_string(), "it took too long");
         })

@@ -1,0 +1,12 @@
+caught by: edge_between_try_and_wait
+--- a/src/reactor.rs
++++ b/src/reactor.rs
+@@ -164,7 +164,7 @@
+                 }
+             }
+             let mut direction = lock(direction);
+-            if direction.news != news {
++            if false && direction.news != news {
+                 continue; // something has happened between trying and now, and nobody will tell us again
+             }
+             direction.nothing = !direction.over;

@@ -1,0 +1,12 @@
+caught by: wake_against_idle
+--- a/src/task.rs
++++ b/src/task.rs
+@@ -66,7 +66,7 @@
+         // sees the news that it's woken for.
+         let before = self.change(|state| match state {
+             IDLE => READY,
+-            RUNNING => WOKEN,
++            RUNNING => RUNNING,
+             other => other,
+         });
+         if before & STATE == IDLE {

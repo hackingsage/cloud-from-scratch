@@ -37,6 +37,10 @@ pub(crate) const WRITE: usize = 1;
 struct Direction {
     /// How often Linux has told us something new.
     news: u64,
+    /// We've seen that there's nothing to read, or no space to write. It stays so until there's news.
+    nothing: bool,
+    /// The other side is gone. There won't be any more news, so from now on we always try.
+    over: bool,
     waiting: Vec<(u64, Waker)>,
 }
 
@@ -128,6 +132,7 @@ impl Reactor {
 
     // ANCHOR: poll_file
     /// Tries, and if it would block, waits for news. `name` tells those apart who wait for the same direction.
+    /// `was_all`: this result means that the next try would block for sure.
     pub fn poll_file<R>(
         &self,
         file: &File,
@@ -135,20 +140,34 @@ impl Reactor {
         name: u64,
         cx: &mut Context,
         mut try_it: impl FnMut() -> io::Result<R>,
+        was_all: impl Fn(&R) -> bool,
     ) -> Poll<io::Result<R>> {
         ready!(crate::turns::poll_budget(cx));
         let direction = &file.directions[direction];
         loop {
-            let news = lock(direction).news;
-            match try_it() {
-                Err(e) if e.kind() == io::ErrorKind::WouldBlock => {}
-                Err(e) if e.kind() == io::ErrorKind::Interrupted => continue,
-                result => return Poll::Ready(result),
+            let (news, nothing) = {
+                let direction = lock(direction);
+                (direction.news, direction.nothing)
+            };
+            if !nothing {
+                match try_it() {
+                    Err(e) if e.kind() == io::ErrorKind::WouldBlock => {}
+                    Err(e) if e.kind() == io::ErrorKind::Interrupted => continue,
+                    Ok(result) => {
+                        if was_all(&result) {
+                            let mut direction = lock(direction);
+                            direction.nothing = direction.news == news && !direction.over;
+                        }
+                        return Poll::Ready(Ok(result));
+                    }
+                    Err(e) => return Poll::Ready(Err(e)),
+                }
             }
             let mut direction = lock(direction);
             if direction.news != news {
                 continue; // something has happened between trying and now, and nobody will tell us again
             }
+            direction.nothing = !direction.over;
             if self.closed.load(Acquire) {
                 return Poll::Ready(Err(io::Error::other("the runtime of this file has ended")));
             }
@@ -184,8 +203,8 @@ impl Reactor {
         let files: Vec<_> = lock(&self.files).values().cloned().collect();
         let mut wakers = Vec::new();
         for file in files {
-            file.something_new(READ, &mut wakers);
-            file.something_new(WRITE, &mut wakers);
+            file.something_new(READ, true, &mut wakers);
+            file.something_new(WRITE, true, &mut wakers);
         }
         wakers.extend(std::mem::take(&mut *lock(&self.timers)).into_values());
         wakers.into_iter().for_each(Waker::wake);
@@ -193,9 +212,11 @@ impl Reactor {
 }
 
 impl File {
-    fn something_new(&self, direction: usize, woken: &mut Vec<Waker>) {
+    fn something_new(&self, direction: usize, over: bool, woken: &mut Vec<Waker>) {
         let mut direction = lock(&self.directions[direction]);
         direction.news += 1;
+        direction.nothing = false;
+        direction.over |= over;
         woken.extend(direction.waiting.drain(..).map(|(_, waker)| waker));
     }
 
@@ -214,7 +235,8 @@ impl Turn<'_> {
     /// Waits until something happens, and collects who has to be told. `None` is without a limit.
     pub fn wait(&self, longest: Option<Duration>, woken: &mut Vec<Waker>) {
         let reactor = self.0;
-        let next = lock(&reactor.timers).keys().next().map(|(at, _)| at.saturating_duration_since(Instant::now()));
+        let next =
+            lock(&reactor.timers).keys().next().map(|(at, _)| at.saturating_duration_since(Instant::now()));
         let longest = [longest, next].into_iter().flatten().min();
         let mut space: [Happened; 256] = [NOTHING; 256];
         let events = reactor.epoll.wait(&mut space, longest).expect("epoll_wait");
@@ -227,11 +249,13 @@ impl Turn<'_> {
                 }
                 let Some(file) = files.get(&number) else { continue };
                 // After an error or a hang-up, both directions must try, to find out about it.
-                if what & (libc::EPOLLIN | libc::EPOLLRDHUP | libc::EPOLLHUP | libc::EPOLLERR) != 0 {
-                    file.something_new(READ, woken);
+                let broken = what & (libc::EPOLLHUP | libc::EPOLLERR) != 0;
+                let ended = what & libc::EPOLLRDHUP != 0;
+                if broken || ended || what & libc::EPOLLIN != 0 {
+                    file.something_new(READ, broken || ended, woken);
                 }
-                if what & (libc::EPOLLOUT | libc::EPOLLHUP | libc::EPOLLERR) != 0 {
-                    file.something_new(WRITE, woken);
+                if broken || what & libc::EPOLLOUT != 0 {
+                    file.something_new(WRITE, broken, woken);
                 }
             }
         }

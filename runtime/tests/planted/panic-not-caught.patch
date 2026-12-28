@@ -1,0 +1,20 @@
+caught by: a_panic_stays_in_its_task
+--- a/src/task.rs
++++ b/src/task.rs
+@@ -110,14 +110,14 @@
+             return self.finish(Err(JoinError::Aborted));
+         }
+         let waker = Waker::from(self.clone());
+-        let polled = catch_unwind(AssertUnwindSafe(|| {
++        let polled: std::thread::Result<_> = Ok({
+             self.future.with_mut(|future| {
+                 // SAFETY: we've moved the state to RUNNING, so nobody else is here. The future lives inside of an
+                 // `Arc` and is never moved, only dropped where it is.
+                 let future = unsafe { Pin::new_unchecked((*future).as_mut().expect("it isn't done")) };
+                 future.poll(&mut Context::from_waker(&waker))
+             })
+-        }));
++        });
+         match polled {
+             Ok(Poll::Ready(value)) => self.finish(Ok(value)),
+             Err(panic) => self.finish(Err(JoinError::Panicked(panic))),

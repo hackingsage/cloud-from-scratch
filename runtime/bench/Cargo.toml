@@ -1,0 +1,16 @@
+[package]
+name = "bench"
+version = "0.0.0"
+edition = "2024"
+publish = false
+
+[dependencies]
+hyper = { version = "1.13", features = ["http1", "server"] }
+libc = "0.2"
+runtime = { path = ".." }
+tokio = { version = "1.55", features = ["io-util", "net", "rt-multi-thread", "sync", "time"] }
+
+[profile.release]
+debug = "line-tables-only" # for perf
+
+[workspace]

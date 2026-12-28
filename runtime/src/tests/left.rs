@@ -2,14 +2,21 @@
 
 use crate::net::{TcpListener, TcpStream};
 use crate::scheduler::current;
-use crate::{block_on, sleep, spawn, timeout};
+use crate::{sleep, spawn, timeout};
 use std::time::Duration;
 
 const LONG: Duration = Duration::from_secs(1000);
 
+#[path = "../../tests/common/mod.rs"]
+mod common;
+
+fn run(future: impl Future) {
+    common::within(20, || crate::block_on(future));
+}
+
 #[test]
 fn dropped_timers_are_gone() {
-    block_on(async {
+    run(async {
         for i in 0..100_000 {
             let mut first = true;
             let twice = std::future::poll_fn(|cx| {
@@ -34,7 +41,7 @@ fn dropped_timers_are_gone() {
 
 #[test]
 fn closed_files_are_gone() {
-    block_on(async {
+    run(async {
         let listener = TcpListener::bind("127.0.0.1:0").unwrap();
         let address = listener.local_addr().unwrap();
         for _ in 0..100 {
@@ -52,7 +59,7 @@ fn closed_files_are_gone() {
 
 #[test]
 fn loser_leaves_nothing() {
-    block_on(async {
+    run(async {
         let listener = TcpListener::bind("127.0.0.1:0").unwrap();
         let client = TcpStream::connect(listener.local_addr().unwrap()).await.unwrap();
         let (_server, _) = listener.accept().await.unwrap();

@@ -1,0 +1,12 @@
+caught by: push_while_stolen
+--- a/src/queue.rs
++++ b/src/queue.rs
+@@ -152,7 +152,7 @@
+             }
+             let count = there - there / 2;
+             if there <= PLACES {
+-                let claimed = both(done, taken.wrapping_add(count));
++                let claimed = both(taken.wrapping_add(count), taken.wrapping_add(count));
+                 match ring.front.compare_exchange(front, claimed, AcqRel, Acquire) {
+                     Ok(_) => break (taken, count),
+                     Err(now) => front = now,

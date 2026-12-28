@@ -1,0 +1,11 @@
+caught by: push_against_sleep
+--- a/src/idle.rs
++++ b/src/idle.rs
+@@ -61,7 +61,6 @@
+ 
+     /// There's a new task, and it's already where everybody can see it. Wakes somebody, if that's necessary.
+     pub fn call_one(&self, ring: impl FnOnce()) {
+-        fence(SeqCst);
+         if self.searching.load(Relaxed) > 0 || self.asleep.load(Relaxed) == 0 {
+             return;
+         }

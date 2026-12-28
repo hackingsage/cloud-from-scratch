@@ -1,0 +1,12 @@
+caught by: push_against_sleep
+--- a/src/idle.rs
++++ b/src/idle.rs
+@@ -56,7 +56,7 @@
+             self.searching.fetch_sub(1, AcqRel);
+         }
+         fence(SeqCst);
+-        if nothing_to_do() { Decision::Sleep } else { Decision::StayUp { searching: self.get_up(me) } }
++        if nothing_to_do() || true { Decision::Sleep } else { Decision::StayUp { searching: self.get_up(me) } }
+     }
+ 
+     /// There's a new task, and it's already where everybody can see it. Wakes somebody, if that's necessary.

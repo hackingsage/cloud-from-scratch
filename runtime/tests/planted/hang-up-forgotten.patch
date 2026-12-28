@@ -1,0 +1,12 @@
+caught by: data_and_the_end_together
+--- a/src/reactor.rs
++++ b/src/reactor.rs
+@@ -216,7 +216,7 @@
+         let mut direction = lock(&self.directions[direction]);
+         direction.news += 1;
+         direction.nothing = false;
+-        direction.over |= over;
++        let _ = over;
+         woken.extend(direction.waiting.drain(..).map(|(_, waker)| waker));
+     }
+ 

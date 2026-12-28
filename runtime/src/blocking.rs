@@ -28,7 +28,11 @@ struct State {
 
 impl Pool {
     pub fn new() -> Arc<Pool> {
-        Arc::new_cyclic(|myself| Pool { state: Mutex::default(), work: Condvar::new(), myself: myself.clone() })
+        Arc::new_cyclic(|myself| Pool {
+            state: Mutex::default(),
+            work: Condvar::new(),
+            myself: myself.clone(),
+        })
     }
 
     fn lock(&self) -> MutexGuard<'_, State> {

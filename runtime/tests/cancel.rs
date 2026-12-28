@@ -78,7 +78,8 @@ fn closed_from_both_sides() {
             sender.send(1).await.unwrap();
             drop(sender);
             second.send(2).await.unwrap();
-            let waiting = spawn(async move { (receiver.recv().await, receiver.recv().await, receiver.recv().await) });
+            let waiting =
+                spawn(async move { (receiver.recv().await, receiver.recv().await, receiver.recv().await) });
             sleep(10 * MS).await;
             drop(second);
             assert_eq!(waiting.await.unwrap(), (Some(1), Some(2), None));

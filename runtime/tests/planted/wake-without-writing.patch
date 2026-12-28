@@ -1,0 +1,13 @@
+caught by: wake_against_idle
+--- a/src/task.rs
++++ b/src/task.rs
+@@ -82,6 +82,9 @@
+         let mut before = self.state.load(Relaxed);
+         loop {
+             let after = to(before & STATE) | (before & ABORT);
++            if after == before {
++                return before;
++            }
+             match self.state.compare_exchange_weak(before, after, AcqRel, Relaxed) {
+                 Ok(_) => return before,
+                 Err(now) => before = now,

@@ -1,0 +1,12 @@
+caught by: woken_and_dropped
+--- a/src/channel.rs
++++ b/src/channel.rs
+@@ -108,7 +108,7 @@
+         let before = channel.line.len();
+         channel.line.retain(|(n, _)| *n != name);
+         // If we aren't in the line any more, we've been woken for a free place. We won't use it, so the next one gets it.
+-        let next = if channel.line.len() == before { channel.next_in_line() } else { None };
++        let next = if false && channel.line.len() == before { channel.next_in_line() } else { None };
+         drop(channel);
+         wake(next);
+     }

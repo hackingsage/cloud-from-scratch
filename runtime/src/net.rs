@@ -38,11 +38,11 @@ impl<T: AsFd> Async<T> {
     /// Calls `try_it` until it doesn't say `WouldBlock` any more, and sleeps in between. If this future is dropped while it
     /// waits, nothing has happened.
     pub async fn read_with<R>(&self, try_it: impl FnMut(&T) -> io::Result<R>) -> io::Result<R> {
-        self.wait(READ, try_it).await
+        self.wait(READ, try_it, |_| false).await
     }
 
     pub async fn write_with<R>(&self, try_it: impl FnMut(&T) -> io::Result<R>) -> io::Result<R> {
-        self.wait(WRITE, try_it).await
+        self.wait(WRITE, try_it, |_| false).await
     }
 
     pub fn poll_read_with<R>(
@@ -50,7 +50,7 @@ impl<T: AsFd> Async<T> {
         cx: &mut Context,
         mut try_it: impl FnMut(&T) -> io::Result<R>,
     ) -> Poll<io::Result<R>> {
-        self.shared.reactor.poll_file(&self.file, READ, LAST, cx, || try_it(&self.io))
+        self.shared.reactor.poll_file(&self.file, READ, LAST, cx, || try_it(&self.io), |_| false)
     }
 
     pub fn poll_write_with<R>(
@@ -58,11 +58,16 @@ impl<T: AsFd> Async<T> {
         cx: &mut Context,
         mut try_it: impl FnMut(&T) -> io::Result<R>,
     ) -> Poll<io::Result<R>> {
-        self.shared.reactor.poll_file(&self.file, WRITE, LAST, cx, || try_it(&self.io))
+        self.shared.reactor.poll_file(&self.file, WRITE, LAST, cx, || try_it(&self.io), |_| false)
     }
 
     // ANCHOR: wait
-    async fn wait<R>(&self, direction: usize, mut try_it: impl FnMut(&T) -> io::Result<R>) -> io::Result<R> {
+    async fn wait<R>(
+        &self,
+        direction: usize,
+        mut try_it: impl FnMut(&T) -> io::Result<R>,
+        was_all: impl Fn(&R) -> bool,
+    ) -> io::Result<R> {
         /// Takes our entry out again when we're dropped, or done.
         struct Waiting<'a>(&'a File, usize, Option<u64>);
         impl Drop for Waiting<'_> {
@@ -76,7 +81,7 @@ impl<T: AsFd> Async<T> {
         let mut waiting = Waiting(&self.file, direction, None);
         std::future::poll_fn(|cx| {
             let name = waiting.2.unwrap_or_else(|| reactor.number());
-            let result = reactor.poll_file(&self.file, direction, name, cx, || try_it(&self.io));
+            let result = reactor.poll_file(&self.file, direction, name, cx, || try_it(&self.io), &was_all);
             if result.is_pending() {
                 waiting.2 = Some(name);
             }
@@ -149,12 +154,13 @@ impl TcpStream {
 
     /// Waits until something arrives, and says how many bytes. 0 is the end. If this future is dropped, nothing is lost.
     pub async fn read(&self, buffer: &mut [u8]) -> io::Result<usize> {
-        self.0.read_with(|mut s| s.read(buffer)).await
+        let space = buffer.len();
+        self.0.wait(READ, |mut s| s.read(buffer), |&n| 0 < n && n < space).await
     }
 
     /// Writes as much as there's space for, at least one byte.
     pub async fn write(&self, data: &[u8]) -> io::Result<usize> {
-        self.0.write_with(|mut s| s.write(data)).await
+        self.0.wait(WRITE, |mut s| s.write(data), |&n| n < data.len()).await
     }
 
     /// If this future is dropped, a part may have been written already.
@@ -169,11 +175,14 @@ impl TcpStream {
     }
 
     pub fn poll_read(&self, cx: &mut Context, buffer: &mut [u8]) -> Poll<io::Result<usize>> {
-        self.0.poll_read_with(cx, |mut s| s.read(buffer))
+        let (a, space) = (&self.0, buffer.len());
+        let read = || (&a.io).read(buffer);
+        a.shared.reactor.poll_file(&a.file, READ, LAST, cx, read, |&n| 0 < n && n < space)
     }
 
     pub fn poll_write(&self, cx: &mut Context, data: &[u8]) -> Poll<io::Result<usize>> {
-        self.0.poll_write_with(cx, |mut s| s.write(data))
+        let a = &self.0;
+        a.shared.reactor.poll_file(&a.file, WRITE, LAST, cx, || (&a.io).write(data), |&n| n < data.len())
     }
 
     /// For other ways to write, such as several pieces at once.

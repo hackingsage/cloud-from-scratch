@@ -29,7 +29,9 @@ enum State {
 pub(crate) enum Decision {
     Sleep,
     /// There's work after all. `searching`: we've been called meanwhile, so we count as somebody who searches.
-    StayUp { searching: bool },
+    StayUp {
+        searching: bool,
+    },
 }
 
 impl Idle {

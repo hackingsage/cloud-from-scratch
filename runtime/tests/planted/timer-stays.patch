@@ -1,0 +1,11 @@
+caught by: dropped_timers_are_gone
+--- a/src/time.rs
++++ b/src/time.rs
+@@ -21,7 +21,6 @@
+ 
+ impl Drop for Waiting {
+     fn drop(&mut self) {
+-        self.shared.reactor.remove_timer(self.key);
+     }
+ }
+ 

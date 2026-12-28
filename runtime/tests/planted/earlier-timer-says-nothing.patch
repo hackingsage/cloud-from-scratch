@@ -1,0 +1,12 @@
+caught by: earlier_timer_interrupts
+--- a/src/reactor.rs
++++ b/src/reactor.rs
+@@ -99,7 +99,7 @@
+         let is_first = timers.first_key_value().is_some_and(|(first, _)| *first == key);
+         drop(timers);
+         // Whoever waits at the reactor has set its alarm for a later time.
+-        if is_first && before.is_none() && self.is_held() {
++        if false && is_first && before.is_none() && self.is_held() {
+             self.interrupt();
+         }
+     }

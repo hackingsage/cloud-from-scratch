@@ -79,7 +79,14 @@ fn uses_all_threads() {
 fn one_thread_is_enough() {
     let result = within(20, || {
         Builder::new().threads(1).block_on(async {
-            let tasks: Vec<_> = (0..1000u64).map(|i| spawn(async move { again().await; i })).collect();
+            let tasks: Vec<_> = (0..1000u64)
+                .map(|i| {
+                    spawn(async move {
+                        again().await;
+                        i
+                    })
+                })
+                .collect();
             let mut sum = 0;
             for task in tasks {
                 sum += task.await.unwrap();
@@ -237,7 +244,8 @@ fn runtime_in_a_loop() {
         let before = (threads(), open_files());
         let start = Instant::now();
         for i in 0..1000 {
-            let result = Builder::new().threads(4).block_on(async move { spawn(async move { i }).await.unwrap() });
+            let result =
+                Builder::new().threads(4).block_on(async move { spawn(async move { i }).await.unwrap() });
             assert_eq!(result, i);
         }
         // Linux still lists a thread for a moment after it was joined.

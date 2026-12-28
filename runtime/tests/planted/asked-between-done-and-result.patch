@@ -1,0 +1,12 @@
+caught by: join_against_done
+--- a/src/task.rs
++++ b/src/task.rs
+@@ -194,7 +194,7 @@
+ {
+     fn poll_end(&self, cx: &mut Context) -> Poll<Result<F::Output, JoinError>> {
+         let mut end = lock(&self.end);
+-        assert!(end.wanted, "a JoinHandle gives its result only once");
++        assert!(!self.is_done() || end.waiter.is_some() || end.result.is_some(), "a JoinHandle gives its result only once");
+         if let Some(result) = end.result.take() {
+             end.wanted = false;
+             return Poll::Ready(result);

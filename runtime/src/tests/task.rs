@@ -183,7 +183,14 @@ fn dropped_exactly_once() {
     let count = Arc::new(AtomicUsize::new(0));
     let list = List::new();
     let held = Dropped(count.clone());
-    let (task, handle) = new(1, async move { std::future::pending::<()>().await; drop(held) }, list.clone());
+    let (task, handle) = new(
+        1,
+        async move {
+            std::future::pending::<()>().await;
+            drop(held)
+        },
+        list.clone(),
+    );
     list.run_all();
     drop(handle);
     assert_eq!(count.load(SeqCst), 0, "without its handle, a task lives on");
@@ -198,7 +205,12 @@ fn dropped_exactly_once() {
         let before = count.load(SeqCst);
         let held = Dropped(count.clone());
         let (task, handle) = new(2, async move { held }, list.clone());
-        let handle = if early { drop(handle); None } else { Some(handle) };
+        let handle = if early {
+            drop(handle);
+            None
+        } else {
+            Some(handle)
+        };
         list.run_all();
         drop((handle, task));
         assert_eq!(count.load(SeqCst), before + 1);

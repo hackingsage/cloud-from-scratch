@@ -107,7 +107,8 @@ impl Body for Content {
             Content::Text(text) => Poll::Ready(text.take().map(|t| Ok(Frame::data(t)))),
             Content::File { left: 0, .. } => Poll::Ready(None),
             Content::File { left, next } => {
-                let read_part = ready!(Pin::new(&mut *next).poll(cx)).map_err(|e| io::Error::other(e.to_string()));
+                let read_part =
+                    ready!(Pin::new(&mut *next).poll(cx)).map_err(|e| io::Error::other(e.to_string()));
                 let (file, part) = match read_part.flatten() {
                     Ok(done) => done,
                     Err(e) => return Poll::Ready(Some(Err(e))),
