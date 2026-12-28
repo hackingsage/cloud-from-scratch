@@ -140,7 +140,7 @@ cargo run --release --example hyper_server -- /tmp    # then: curl http://127.0.
 | A real server | [`hyper`](https://hyper.rs) runs on it: 1 GiB downloads, 200 at once, and 10,000 open connections that use no processor time while they're quiet |
 | Next to Tokio | as fast with an echo server and with `hyper`, from 10 to 10,000 connections. Starting tasks takes up to twice as long |
 | Every order of the threads | 11 tests with `loom` for the task, the queue, the channel, and falling asleep |
-| Tests | 158 million random tasks in 39 minutes, ThreadSanitizer, Miri, and twenty-two planted mistakes, each caught by the test that's meant for it |
+| Tests | 196 million random tasks in ten minutes, ThreadSanitizer, Miri, and twenty-two planted mistakes, each caught by the test that's meant for it |
 
 It needs Linux on x86-64 and Rust 1.100. [How it was measured](https://hackingsage.github.io/cloud-from-scratch/runtime/real-programs.html), and
 [all numbers](book/data/runtime-bench.txt), measured in a Fedora VM on a Core Ultra 9 185H. For real work, take Tokio.

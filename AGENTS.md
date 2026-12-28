@@ -31,7 +31,7 @@ bash debug/tests/every_address.sh debug/target/debug/examples/where PROGRAM   # 
 cd runtime && cargo test && cargo fmt --check && cargo clippy --all-targets   # half a minute
 cd runtime && RUSTFLAGS="--cfg every_order" cargo test --release --lib every_order    # after changes in task, queue, idle or channel
 bash runtime/tests/real.sh HYPER_SERVER LIBALLOC DEBUG                        # three programs that must be built first, see its head; 2 minutes
-bash runtime/tests/plant.sh ~/cloud-build/runtime-plant                       # after changes in runtime/; PLANT_MINUTES minutes
+bash runtime/tests/plant.sh ~/cloud-build/runtime-plant                       # after changes in runtime/; some 20 minutes
 gcc -std=gnu11 -Wall -o /tmp/c book/code/just_enough.c && /tmp/c
 python3 book/check_links.py && mdbook build book
 ```

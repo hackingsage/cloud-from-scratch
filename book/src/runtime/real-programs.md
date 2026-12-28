@@ -61,7 +61,7 @@ When `block_on` returns, there may still be 10,000 tasks. Each has files, memory
 
 The hard part is what happens *during* that. A task that's being dropped may call `spawn`. It gets a handle that says `Aborted`, instead of a deadlock. The test `spawns_while_dropped` does this and other unfriendly things.
 
-How do we know that nothing is forgotten? `tests/random.rs` rolls dice: tasks that spawn others, abort them, send messages, race, panic. In the end, each must have been dropped exactly once. In 39 minutes, that was 1.3 million random programs with 158 million tasks, without a mistake. Before that, it had found two, both in the test itself.
+How do we know that nothing is forgotten? `tests/random.rs` rolls dice: tasks that spawn others, abort them, send messages, race, panic. In the end, each must have been dropped exactly once. In 39 minutes, that was 1.3 million random programs with 158 million tasks, without a mistake. Before that, it had found two, both in the test itself. And it had a blind spot that [cost me dearly](time.md). Since then, its tasks also wait for hundreds of things and talk over sockets, and 196 million more have gone by.
 
 ## Next to Tokio
 

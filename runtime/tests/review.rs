@@ -199,6 +199,7 @@ fn sleeping_in_the_past_lets_others_run() {
 #[test]
 fn a_waker_that_owns_a_sender() {
     struct Holds(#[allow(dead_code)] Mutex<runtime::Sender<u32>>);
+    #[allow(clippy::manual_noop_waker)] // what counts is what happens when it's dropped
     impl Wake for Holds {
         fn wake(self: Arc<Self>) {}
     }
