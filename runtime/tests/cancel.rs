@@ -165,7 +165,7 @@ fn busy_socket_lets_others_run() {
             });
             let late = late.await.unwrap();
             assert!(!busy.is_finished());
-            assert!(late < 5 * MS, "half of the timers were more than {late:?} late");
+            assert!(late < 2 * MS, "half of the timers were more than {late:?} late");
         })
     });
 }

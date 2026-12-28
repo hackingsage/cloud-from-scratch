@@ -15,6 +15,11 @@ pub(crate) fn begin() {
     LEFT.set(BUDGET);
 }
 
+/// Has it done everything that it may do in one turn?
+pub(crate) fn used_up() -> bool {
+    LEFT.get() == 0
+}
+
 // ANCHOR: budget
 /// Every operation that could go on forever asks here first. A socket that always has data would otherwise never let go
 /// of its thread, because it never has to wait.

@@ -159,11 +159,12 @@ impl Worker {
     // ANCHOR: work
     fn work(mut self) {
         let mut count = 0u32;
+        let mut greedy = false;
         while !self.shared.over.load(Acquire) {
             count = count.wrapping_add(1);
             // Now and then the others get their turn, even if our own queue never gets empty.
             let mut task = None;
-            if count.is_multiple_of(61) {
+            if greedy || count.is_multiple_of(61) {
                 self.visit_reactor();
                 task = with_own(|own| self.shared.take(own, false));
             }
@@ -172,6 +173,7 @@ impl Worker {
                     self.hand_on();
                     turns::begin();
                     task.run();
+                    greedy = turns::used_up(); // that took long, so others may be waiting already
                 }
                 None => self.rest(),
             }
