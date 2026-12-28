@@ -41,6 +41,18 @@ pub(crate) fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
     mutex.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
 }
 
+/// Calls somebody's waker. If it panics, that's not the problem of whoever has the news.
+pub(crate) fn wake(waker: std::task::Waker) {
+    quietly(|| waker.wake());
+}
+
+/// Runs somebody's code, where a panic would hit the wrong one.
+pub(crate) fn quietly(f: impl FnOnce()) {
+    if let Err(panic) = std::panic::catch_unwind(std::panic::AssertUnwindSafe(f)) {
+        std::mem::forget(panic); // dropping it could panic again
+    }
+}
+
 pub(crate) fn wait<'a, T>(alarm: &Condvar, guard: MutexGuard<'a, T>) -> MutexGuard<'a, T> {
     alarm.wait(guard).unwrap_or_else(|poisoned| poisoned.into_inner())
 }

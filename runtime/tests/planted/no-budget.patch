@@ -1,9 +1,9 @@
 caught by: busy_socket_lets_others_run
 --- a/src/turns.rs
 +++ b/src/turns.rs
-@@ -24,7 +24,7 @@
- /// Every operation that could go on forever asks here first. A socket that always has data would otherwise never let go
- /// of its thread, because it never has to wait.
+@@ -28,7 +28,7 @@
+ ///
+ /// Whoever then has to wait after all calls `give_back`. Waiting isn't doing: a task may wait for a thousand things.
  pub(crate) fn poll_budget(cx: &mut Context) -> Poll<()> {
 -    if cfg!(every_order) {
 +    if true {

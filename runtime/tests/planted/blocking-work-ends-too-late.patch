@@ -1,0 +1,11 @@
+caught by: refused_work_can_still_spawn
+--- a/src/scheduler.rs
++++ b/src/scheduler.rs
+@@ -401,6 +401,7 @@
+         alive.iter().for_each(TaskRef::cancel);
+         drop(alive);
+         let results: Vec<_> = self.workers.drain(..).map(|w| w.join()).collect();
++        HERE.take();
+         self.shared.blocking.close(); // drops what hasn't begun, and that may still want to `spawn`
+         self.shared.reactor.close();
+         HERE.take();

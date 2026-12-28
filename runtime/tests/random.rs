@@ -5,10 +5,14 @@
 mod common;
 
 use common::within;
+use runtime::net::Async;
 use runtime::{Builder, Either, JoinError, channel, race, sleep, spawn, timeout, unblock, yield_now};
+use std::io::{Read, Write};
+use std::os::unix::net::UnixStream;
 use std::pin::Pin;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering::SeqCst};
+use std::task::Poll;
 use std::time::Duration;
 
 #[derive(Default)]
@@ -71,7 +75,7 @@ fn live(mut dice: Dice, depth: u32, counts: Arc<Counts>) -> Life {
         let _alive = alive;
         for _ in 0..dice.below(6) {
             let short = Duration::from_micros(dice.below(100));
-            match dice.below(if depth == 0 { 5 } else { 9 }) {
+            match dice.below(if depth == 0 { 5 } else { 11 }) {
                 0 => yield_now().await,
                 1 => sleep(short).await,
                 2 => {
@@ -144,6 +148,60 @@ fn live(mut dice: Dice, depth: u32, counts: Arc<Counts>) -> Life {
                         arrived += value.is_some() as u64;
                     }
                     counts.check(arrived == count, "a value got lost");
+                }
+                8 => {
+                    // Waits for many at once, more than a task may do in one turn
+                    let count = dice.below(200) as usize;
+                    let mut open: Vec<_> = (0..count)
+                        .map(|i| {
+                            let (sender, receiver) = channel(1);
+                            let (time, alive) = (Duration::from_micros(dice.below(300)), Alive::new(&counts));
+                            spawn(async move {
+                                let _alive = alive;
+                                sleep(time).await;
+                                sender.send(i).await.ok();
+                            });
+                            receiver
+                        })
+                        .collect();
+                    let mut values = 0;
+                    std::future::poll_fn(|cx| {
+                        open.retain_mut(|r| {
+                            loop {
+                                match r.poll_recv(cx) {
+                                    Poll::Ready(Some(_)) => values += 1, // ask again, or nobody has our waker
+                                    Poll::Ready(None) => return false,
+                                    Poll::Pending => return true,
+                                }
+                            }
+                        });
+                        if open.is_empty() { Poll::Ready(()) } else { Poll::Pending }
+                    })
+                    .await;
+                    counts.check(values == count, "a value got lost");
+                }
+                9 => {
+                    // A conversation over a socket, which one side ends
+                    let (a, b) = UnixStream::pair().unwrap();
+                    let (a, b) = (Async::new(a).unwrap(), Async::new(b).unwrap());
+                    let alive = Alive::new(&counts);
+                    let echo = spawn(async move {
+                        let _alive = alive;
+                        let mut buffer = [0; 100];
+                        while let Ok(n @ 1..) = b.read_with(|mut s| s.read(&mut buffer)).await {
+                            if b.write_with(|mut s| s.write(&buffer[..n])).await.is_err() {
+                                break;
+                            }
+                        }
+                    });
+                    for i in 0..dice.below(20) as u8 {
+                        let sent = a.write_with(|mut s| s.write(&[i])).await;
+                        let mut back = [0];
+                        let got = a.read_with(|mut s| s.read(&mut back)).await;
+                        counts.check(matches!((sent, got), (Ok(1), Ok(1))) && back == [i], "a wrong echo");
+                    }
+                    drop(a);
+                    counts.check(echo.await.is_ok(), "the echo didn't end well");
                 }
                 _ => {
                     let child = Dice::new(dice.below(u64::MAX));

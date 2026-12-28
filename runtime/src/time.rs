@@ -1,9 +1,10 @@
 //! `sleep` and `timeout`.
 
 use crate::scheduler::{Shared, current};
+use crate::turns::poll_budget;
 use std::pin::{Pin, pin};
 use std::sync::Arc;
-use std::task::{Context, Poll};
+use std::task::{Context, Poll, ready};
 use std::time::{Duration, Instant};
 
 /// Done as soon as its time has come. Dropping it is fine at any moment.
@@ -44,8 +45,15 @@ impl Sleep {
 impl Future for Sleep {
     type Output = ();
 
-    // ANCHOR: poll
     fn poll(mut self: Pin<&mut Self>, cx: &mut Context) -> Poll<()> {
+        ready!(self.poll_time(cx));
+        poll_budget(cx) // a loop that sleeps for no time at all must let others run, too
+    }
+}
+
+impl Sleep {
+    // ANCHOR: poll
+    fn poll_time(&mut self, cx: &mut Context) -> Poll<()> {
         let Some(at) = self.at else { return Poll::Pending };
         if at <= Instant::now() {
             self.waiting = None;
@@ -79,15 +87,16 @@ impl std::fmt::Display for Elapsed {
 impl std::error::Error for Elapsed {}
 
 // ANCHOR: timeout
-/// Gives the future only this long. If both are ready, the future wins.
+/// Gives the future only this long. If both are ready, the future wins, unless this task has used up its turn: then the
+/// future says "not yet" although it's ready. Otherwise, one that never waits could switch off its own timeout.
 pub async fn timeout<F: Future>(time: Duration, future: F) -> Result<F::Output, Elapsed> {
     let mut future = pin!(future);
-    let mut sleep = pin!(sleep(time));
+    let mut sleep = sleep(time);
     std::future::poll_fn(|cx| {
         if let Poll::Ready(result) = future.as_mut().poll(cx) {
             return Poll::Ready(Ok(result));
         }
-        sleep.as_mut().poll(cx).map(|()| Err(Elapsed))
+        sleep.poll_time(cx).map(|()| Err(Elapsed)) // without a budget, for the same reason
     })
     .await
 }

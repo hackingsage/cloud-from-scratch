@@ -113,6 +113,8 @@ impl Schedule for Pool {
 
 /// Runs this on a thread where it may block, or calculate for as long as it likes. Once it has begun, it can't be stopped:
 /// `abort` comes too late then, and the end of the runtime waits for it.
+///
+/// These threads don't belong to the runtime. So `spawn` and `sleep` panic in there. A channel works.
 pub fn unblock<T, F>(f: F) -> JoinHandle<T>
 where
     T: Send + 'static,

@@ -177,6 +177,7 @@ impl Reactor {
                 None => direction.waiting.extend(old.take().map(|waker| (name, waker))),
             }
             drop(direction);
+            crate::turns::give_back();
             drop(old); // as with the timers: not under the lock
             return Poll::Pending;
         }
@@ -207,7 +208,7 @@ impl Reactor {
             file.something_new(WRITE, true, &mut wakers);
         }
         wakers.extend(std::mem::take(&mut *lock(&self.timers)).into_values());
-        wakers.into_iter().for_each(Waker::wake);
+        wakers.into_iter().for_each(crate::sync::wake);
     }
 }
 

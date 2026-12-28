@@ -1,0 +1,12 @@
+caught by: waits_for_many
+--- a/src/turns.rs
++++ b/src/turns.rs
+@@ -47,7 +47,7 @@
+ pub(crate) fn give_back() {
+     let left = LEFT.get();
+     if left != NO_LIMIT {
+-        LEFT.set(left + 1);
++        LEFT.set(left);
+     }
+ }
+ // ANCHOR_END: budget

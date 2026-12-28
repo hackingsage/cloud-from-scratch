@@ -101,6 +101,9 @@ impl<T: AsFd> Drop for Async<T> {
 // ANCHOR: was_all
 /// Less than what was possible: then there's nothing more, for now. But Linux never moves more than 2 GiB with one call,
 /// so with such amounts, it doesn't mean anything.
+///
+/// shortcut: "urgent" bytes of TCP (`MSG_OOB`) stop a read as well, and what's behind them waits for the next news. Tokio
+/// does the same. If somebody really uses them, always try again
 pub(crate) fn was_all(moved: usize, possible: usize) -> bool {
     0 < moved && moved < possible && moved < 1 << 30
 }

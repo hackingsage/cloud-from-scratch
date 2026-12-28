@@ -1,0 +1,12 @@
+caught by: channels_work_everywhere
+--- a/src/turns.rs
++++ b/src/turns.rs
+@@ -9,7 +9,7 @@
+ const NO_LIMIT: u32 = u32::MAX;
+ 
+ thread_local! {
+-    static LEFT: Cell<u32> = const { Cell::new(NO_LIMIT) };
++    static LEFT: Cell<u32> = const { Cell::new(BUDGET) };
+ }
+ 
+ /// A task's turn begins.

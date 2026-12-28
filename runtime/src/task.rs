@@ -1,6 +1,6 @@
 //! One task: a future on the heap, a small state, and its result.
 
-use crate::sync::{AtomicU32, Mutex, UnsafeCell, lock};
+use crate::sync::{AtomicU32, Mutex, UnsafeCell, lock, quietly, wake};
 use std::any::Any;
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::pin::Pin;
@@ -155,11 +155,9 @@ where
         let waiter = end.waiter.take();
         let unwanted = if end.wanted { end.result.replace(result) } else { Some(result) };
         drop(end);
-        // Nobody will ever see this panic, but it mustn't take the worker down.
-        let _ = catch_unwind(AssertUnwindSafe(|| drop(unwanted)));
-        if let Some(waiter) = waiter {
-            waiter.wake();
-        }
+        // Nobody will ever see these panics, but they mustn't take the worker down.
+        quietly(|| drop(unwanted));
+        waiter.into_iter().for_each(wake);
         self.scheduler.finished(self.id);
     }
 }
@@ -200,7 +198,9 @@ where
             return Poll::Ready(result);
         }
         // Not even if the state is DONE already: that comes a moment before the result.
-        end.waiter = Some(cx.waker().clone());
+        let old = end.waiter.replace(cx.waker().clone());
+        drop(end);
+        drop(old); // may run somebody's code, so not under the lock
         Poll::Pending
     }
 

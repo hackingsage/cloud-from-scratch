@@ -136,6 +136,37 @@ fn in_order_from_each_sender() {
 }
 
 #[test]
+fn slow_greedy_task_lets_others_run() {
+    // Each of its turns takes about a millisecond. After one of them, not after 61, a timer must get its chance.
+    within(20, || {
+        Builder::new().threads(1).block_on(async {
+            let greedy = spawn(async {
+                let (sender, mut receiver) = channel(1);
+                loop {
+                    sender.send(()).await.unwrap();
+                    receiver.recv().await;
+                    let start = Instant::now();
+                    while start.elapsed() < Duration::from_micros(16) {}
+                }
+            });
+            let late = spawn(async {
+                let mut late = Vec::new();
+                for _ in 0..30 {
+                    let start = Instant::now();
+                    sleep(10 * MS).await;
+                    late.push(start.elapsed() - 10 * MS);
+                }
+                late.sort();
+                late[15]
+            });
+            let late = late.await.unwrap();
+            assert!(!greedy.is_finished());
+            assert!(late < 8 * MS, "half of the timers were more than {late:?} late");
+        })
+    });
+}
+
+#[test]
 fn busy_socket_lets_others_run() {
     // One thread, and a connection that always has data. A timer must still be on time.
     within(20, || {

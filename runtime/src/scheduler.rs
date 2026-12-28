@@ -4,7 +4,7 @@ use crate::blocking::Pool;
 use crate::idle::{Decision, Idle};
 use crate::queue::{Local, Stealer, queue};
 use crate::reactor::Reactor;
-use crate::sync::{Mutex, lock};
+use crate::sync::{Mutex, lock, wake};
 use crate::task::{self, JoinHandle, Schedule, TaskRef};
 use crate::turns;
 use std::cell::RefCell;
@@ -173,7 +173,7 @@ impl Worker {
                     self.hand_on();
                     turns::begin();
                     task.run();
-                    greedy = turns::used_up(); // that took long, so others may be waiting already
+                    greedy = turns::end(); // that took long, so others may be waiting already
                 }
                 None => self.rest(),
             }
@@ -272,7 +272,7 @@ impl Worker {
     fn wake_them(&mut self) {
         let quiet = |on| HERE.with_borrow_mut(|h| h.as_mut().expect("a worker").quiet = on);
         quiet(true);
-        self.woken.drain(..).for_each(Waker::wake);
+        self.woken.drain(..).for_each(wake);
         quiet(false);
     }
 }
@@ -341,7 +341,8 @@ pub fn block_on<F: Future>(future: F) -> F::Output {
     Builder::new().block_on(future)
 }
 
-/// Runs this future by itself, next to the others. Panics outside of `block_on`.
+/// Runs this future by itself, next to the others. Panics outside of `block_on`, and that includes the threads of
+/// [`unblock`](crate::unblock).
 pub fn spawn<F>(future: F) -> JoinHandle<F::Output>
 where
     F: Future + Send + 'static,
@@ -399,16 +400,17 @@ impl Drop for End {
         // Each of them is dropped by a worker. The last one says that it's over.
         alive.iter().for_each(TaskRef::cancel);
         drop(alive);
-        for worker in self.workers.drain(..) {
-            if let Err(panic) = worker.join()
-                && !thread::panicking()
-            {
-                std::panic::resume_unwind(panic);
-            }
-        }
-        HERE.take();
-        self.shared.blocking.close();
+        let results: Vec<_> = self.workers.drain(..).map(|w| w.join()).collect();
+        self.shared.blocking.close(); // drops what hasn't begun, and that may still want to `spawn`
         self.shared.reactor.close();
+        HERE.take();
+        turns::end();
+        // A worker never panics. If it does, it's our mistake, and shouldn't be hidden.
+        if let Some(panic) = results.into_iter().find_map(Result::err)
+            && !thread::panicking()
+        {
+            std::panic::resume_unwind(panic);
+        }
     }
     // ANCHOR_END: end
 }

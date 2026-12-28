@@ -1,12 +1,12 @@
-caught by: busy_socket_lets_others_run
+caught by: slow_greedy_task_lets_others_run
 --- a/src/scheduler.rs
 +++ b/src/scheduler.rs
 @@ -173,7 +173,7 @@
                      self.hand_on();
                      turns::begin();
                      task.run();
--                    greedy = turns::used_up(); // that took long, so others may be waiting already
-+                    greedy = false; // that took long, so others may be waiting already
+-                    greedy = turns::end(); // that took long, so others may be waiting already
++                    greedy = turns::end() && false; // that took long, so others may be waiting already
                  }
                  None => self.rest(),
              }

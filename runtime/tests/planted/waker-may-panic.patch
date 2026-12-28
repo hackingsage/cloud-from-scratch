@@ -1,0 +1,12 @@
+caught by: a_waker_that_panics
+--- a/src/sync.rs
++++ b/src/sync.rs
+@@ -43,7 +43,7 @@
+ 
+ /// Calls somebody's waker. If it panics, that's not the problem of whoever has the news.
+ pub(crate) fn wake(waker: std::task::Waker) {
+-    quietly(|| waker.wake());
++    waker.wake();
+ }
+ 
+ /// Runs somebody's code, where a panic would hit the wrong one.
