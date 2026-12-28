@@ -29,6 +29,7 @@ fn waits_for(news: &Arc<AtomicUsize>, list: &Arc<List>) -> (crate::task::JoinHan
     (handle, waker)
 }
 
+// ANCHOR: wake_against_idle
 /// The news arrives at any moment around a run of the task. It must run once more, and see it.
 #[test]
 fn wake_against_idle() {
@@ -46,6 +47,7 @@ fn wake_against_idle() {
         assert!(handle.is_finished(), "the wakeup got lost");
     });
 }
+// ANCHOR_END: wake_against_idle
 
 #[test]
 fn two_wakes_one_run() {

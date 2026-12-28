@@ -98,6 +98,14 @@ impl<T: AsFd> Drop for Async<T> {
     }
 }
 
+// ANCHOR: was_all
+/// Less than what was possible: then there's nothing more, for now. But Linux never moves more than 2 GiB with one call,
+/// so with such amounts, it doesn't mean anything.
+pub(crate) fn was_all(moved: usize, possible: usize) -> bool {
+    0 < moved && moved < possible && moved < 1 << 30
+}
+// ANCHOR_END: was_all
+
 /// Waits for connections.
 pub struct TcpListener(Async<std::net::TcpListener>);
 
@@ -155,12 +163,12 @@ impl TcpStream {
     /// Waits until something arrives, and says how many bytes. 0 is the end. If this future is dropped, nothing is lost.
     pub async fn read(&self, buffer: &mut [u8]) -> io::Result<usize> {
         let space = buffer.len();
-        self.0.wait(READ, |mut s| s.read(buffer), |&n| 0 < n && n < space).await
+        self.0.wait(READ, |mut s| s.read(buffer), |&n| was_all(n, space)).await
     }
 
     /// Writes as much as there's space for, at least one byte.
     pub async fn write(&self, data: &[u8]) -> io::Result<usize> {
-        self.0.wait(WRITE, |mut s| s.write(data), |&n| n < data.len()).await
+        self.0.wait(WRITE, |mut s| s.write(data), |&n| was_all(n, data.len())).await
     }
 
     /// If this future is dropped, a part may have been written already.
@@ -177,12 +185,19 @@ impl TcpStream {
     pub fn poll_read(&self, cx: &mut Context, buffer: &mut [u8]) -> Poll<io::Result<usize>> {
         let (a, space) = (&self.0, buffer.len());
         let read = || (&a.io).read(buffer);
-        a.shared.reactor.poll_file(&a.file, READ, LAST, cx, read, |&n| 0 < n && n < space)
+        a.shared.reactor.poll_file(&a.file, READ, LAST, cx, read, |&n| was_all(n, space))
     }
 
     pub fn poll_write(&self, cx: &mut Context, data: &[u8]) -> Poll<io::Result<usize>> {
         let a = &self.0;
-        a.shared.reactor.poll_file(&a.file, WRITE, LAST, cx, || (&a.io).write(data), |&n| n < data.len())
+        a.shared.reactor.poll_file(
+            &a.file,
+            WRITE,
+            LAST,
+            cx,
+            || (&a.io).write(data),
+            |&n| was_all(n, data.len()),
+        )
     }
 
     /// For other ways to write, such as several pieces at once.

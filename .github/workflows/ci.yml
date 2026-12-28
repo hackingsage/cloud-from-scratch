@@ -34,6 +34,28 @@ jobs:
       - run: cargo fmt --check && cargo clippy --all-targets -- -D warnings
       - run: cargo test
 
+  runtime:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+      - run: sudo apt-get update && sudo apt-get install -y gcc make curl python3
+      - run: rustup toolchain install 1.100 --profile minimal --component rustfmt,clippy && rustup default 1.100
+      - run: cargo fmt --check && cargo clippy --all-targets -- -D warnings && cargo test
+        working-directory: runtime
+      - run: cargo test --release --lib every_order
+        working-directory: runtime
+        env:
+          RUSTFLAGS: --cfg every_order
+      - run: cargo build --release --manifest-path runtime/bench/Cargo.toml # only that it compiles
+      - run: echo 0 | sudo tee /proc/sys/kernel/yama/ptrace_scope # the debugger joins the server
+      - run: |
+          make -C alloc
+          cargo build --release --manifest-path debug/Cargo.toml
+          cargo build --release --manifest-path runtime/Cargo.toml --examples
+          mkdir -p ~/cloud-build
+          bash runtime/tests/real.sh runtime/target/release/examples/hyper_server ~/cloud-build/alloc/liballoc.so debug/target/release/debug
+
   book:
     runs-on: ubuntu-latest
     steps:

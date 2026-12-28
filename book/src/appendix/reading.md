@@ -16,6 +16,14 @@ Short, on purpose. Each of these is worth your evening.
 - `man ptrace`. Long, and every sentence is there because somebody needed it.
 - Robert O'Callahan and others: *Engineering Record and Replay for Deployability* (2017). How `rr` can go backwards.
 
+## Async runtimes
+
+- The [Async Book](https://rust-lang.github.io/async-book/) of the Rust project. Short, and official.
+- Carl Lerche: [*Making the Tokio scheduler 10x faster*](https://tokio.rs/blog/2019-10-scheduler) (2019). Work stealing, sleeping and waking, from the person who built it. After our chapter 6, you'll recognise every step.
+- Alice Ryhl: [*Async: What is blocking?*](https://ryhl.io/blog/async-what-is-blocking/) (2020). The mistake that everybody makes once.
+- Dan Kegel: [*The C10K problem*](http://www.kegel.com/c10k.html) (from 1999 on). How it all began, with 10,000 connections.
+- `man 7 epoll`, above all the questions and answers at the end.
+
 ## Dividing without dividing
 
 - Daniel Lemire, Owen Kaser, Nathan Kurz: *Faster Remainder by Direct Computation* (2019).

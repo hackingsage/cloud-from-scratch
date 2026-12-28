@@ -72,3 +72,13 @@ fn loser_leaves_nothing() {
         assert_eq!(current().reactor.left(), (3, 0));
     });
 }
+
+#[test]
+fn a_short_read_that_says_nothing() {
+    use crate::net::was_all;
+    assert!(was_all(64, 4096));
+    assert!(!was_all(4096, 4096));
+    assert!(!was_all(0, 4096), "the end");
+    let most = 0x7fff_f000; // MAX_RW_COUNT in Linux
+    assert!(!was_all(most, 1 << 32), "it was Linux that stopped there, and not the other side");
+}

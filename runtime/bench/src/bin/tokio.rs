@@ -24,7 +24,11 @@ async fn echo(mut stream: TcpStream) -> io::Result<()> {
 struct Io(TcpStream);
 
 impl Read for Io {
-    fn poll_read(mut self: Pin<&mut Self>, cx: &mut Context, mut buffer: ReadBufCursor) -> Poll<io::Result<()>> {
+    fn poll_read(
+        mut self: Pin<&mut Self>,
+        cx: &mut Context,
+        mut buffer: ReadBufCursor,
+    ) -> Poll<io::Result<()>> {
         let mut space = ReadBuf::new(buffer.initialize_unfilled());
         ready!(Pin::new(&mut self.0).poll_read(cx, &mut space))?;
         let n = space.filled().len();
@@ -116,7 +120,8 @@ async fn costs() {
 fn main() {
     let args: Vec<String> = std::env::args().collect();
     let threads = args[2].parse().unwrap();
-    let runtime = tokio::runtime::Builder::new_multi_thread().worker_threads(threads).enable_all().build().unwrap();
+    let runtime =
+        tokio::runtime::Builder::new_multi_thread().worker_threads(threads).enable_all().build().unwrap();
     match args[1].as_str() {
         "echo" => runtime.block_on(serve(false)),
         "hyper" => runtime.block_on(serve(true)),

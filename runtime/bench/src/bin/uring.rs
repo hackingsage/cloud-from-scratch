@@ -111,7 +111,15 @@ impl Ring {
     fn enter(&mut self, wait_for: u32) {
         loop {
             let done = unsafe {
-                libc::syscall(libc::SYS_io_uring_enter, self.fd, self.waiting, wait_for, 1, std::ptr::null::<u8>(), 0)
+                libc::syscall(
+                    libc::SYS_io_uring_enter,
+                    self.fd,
+                    self.waiting,
+                    wait_for,
+                    1,
+                    std::ptr::null::<u8>(),
+                    0,
+                )
             };
             if done >= 0 {
                 self.waiting -= done as u32;
@@ -162,7 +170,15 @@ impl Connection {
         let part = if what == RECV { &mut self.buffer[..] } else { &mut self.buffer[self.from..self.to] };
         let (address, length) = (part.as_mut_ptr() as u64, part.len() as u32);
         let more = if what == SEND { libc::MSG_NOSIGNAL as u32 } else { 0 };
-        Submission { what, fd: self.fd, address, length, more, token: number << 8 | what as u64, ..Default::default() }
+        Submission {
+            what,
+            fd: self.fd,
+            address,
+            length,
+            more,
+            token: number << 8 | what as u64,
+            ..Default::default()
+        }
     }
 }
 
@@ -170,7 +186,8 @@ fn main() {
     let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
     println!("{}", listener.local_addr().unwrap().port());
     let mut ring = Ring::new();
-    let accept = Submission { what: ACCEPT, fd: listener.as_raw_fd(), token: ACCEPT as u64, ..Default::default() };
+    let accept =
+        Submission { what: ACCEPT, fd: listener.as_raw_fd(), token: ACCEPT as u64, ..Default::default() };
     ring.wish(accept);
     let mut connections: Vec<Connection> = Vec::new(); // shortcut: closed ones keep their place, it's only for measuring
     loop {
@@ -180,8 +197,7 @@ fn main() {
                 ring.wish(accept);
                 let number = connections.len() as u64;
                 assert!(done.result >= 0, "accept: {}", std::io::Error::from_raw_os_error(-done.result));
-                let stream: std::net::TcpStream =
-                    unsafe { std::os::fd::FromRawFd::from_raw_fd(done.result) };
+                let stream: std::net::TcpStream = unsafe { std::os::fd::FromRawFd::from_raw_fd(done.result) };
                 stream.set_nodelay(true).unwrap();
                 let fd = stream.into_raw_fd();
                 connections.push(Connection { fd, buffer: Box::new([0; 4096]), from: 0, to: 0 });

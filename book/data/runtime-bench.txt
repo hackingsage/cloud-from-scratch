@@ -1,0 +1,240 @@
+# 2026-12-28 09:05, Intel(R) Core(TM) Ultra 9 185H, 8 virtual processors, Linux 7.3.6-200.fc44.x86_64, in a VM
+# 5 rounds, 3 seconds each; load before: 54.76
+# round server connections questions_per_second median_us slowest_1%_us KiB_per_connection
+1 hyper_on_tokio 1000 436824.0 1703.9 8086.1 14.3
+1 ours,_1_thread 10 204903.0 42.0 153.3 5.6
+1 io_uring,_1_thread 1000 358138.0 2758.6 3499.9 4.1
+1 tokio 1000 657418.0 1253.2 4907.5 5.0
+1 threads 1000 465608.0 1785.9 9640.2 13.9
+1 tokio,_1_thread 1000 197765.0 1036.1 145778.7 5.0
+1 tokio,_1_thread 10 188023.0 48.3 124.3 20.8
+1 threads 10000 237005.0 29102.3 185072.6 13.7
+1 hyper_on_tokio 10000 309300.0 2760.7 150744.8 14.0
+1 ours,_1_thread 10000 199150.0 996.7 1355306.0 4.8
+1 tokio 10000 397226.0 2268.0 118939.3 4.8
+1 ours 10000 362943.0 2658.5 141053.1 4.8
+1 threads 10 98322.0 81.0 446.5 16.8
+1 hyper_on_ours 10 122136.0 77.8 226.1 32.0
+1 hyper_on_ours 10000 327602.0 2018.7 176021.6 13.8
+1 io_uring,_1_thread 10000 134727.0 72708.1 81358.5 4.0
+1 io_uring,_1_thread 10 233131.0 35.5 114.3 4.4
+1 simple,_1_thread 10 156947.0 61.1 155.8 15.6
+1 ours,_1_thread 1000 207304.0 958.4 230966.9 4.8
+1 tokio,_1_thread 10000 197812.0 1038.7 1728039.9 4.8
+1 simple,_1_thread 1000 148004.0 6682.4 9110.6 4.4
+1 simple,_1_thread 10000 114132.0 86986.5 93850.4 4.3
+1 hyper_on_tokio 10 128591.0 77.7 171.4 38.8
+1 hyper_on_ours 1000 398109.0 1770.0 10531.3 14.1
+1 ours 10 141301.0 68.6 156.2 6.8
+1 tokio 10 141311.0 70.3 158.5 27.2
+1 ours 1000 508965.0 1620.9 6365.9 4.9
+1 spawn_and_wait ours_1_threads 292 ns
+1 spawn_many ours_1_threads 590 ns
+1 there_and_back ours_1_threads 292 ns
+1 spawn_and_wait ours_4_threads 1222 ns
+1 spawn_many ours_4_threads 774 ns
+1 there_and_back ours_4_threads 950 ns
+1 spawn_and_wait tokio_1_threads 205 ns
+1 spawn_many tokio_1_threads 453 ns
+1 there_and_back tokio_1_threads 257 ns
+1 spawn_and_wait tokio_4_threads 585 ns
+1 spawn_many tokio_4_threads 479 ns
+1 there_and_back tokio_4_threads 717 ns
+2 threads 10000 267886.0 31319.0 165465.9 13.7
+2 threads 1000 400826.0 2050.0 11591.2 13.8
+2 tokio 10000 397060.0 2425.8 119179.5 4.8
+2 ours,_1_thread 10 191768.0 46.3 124.2 5.6
+2 hyper_on_ours 1000 384081.0 1895.1 10577.3 14.1
+2 tokio,_1_thread 1000 200182.0 1031.9 145326.1 5.0
+2 tokio 1000 502379.0 1695.9 6123.6 5.0
+2 hyper_on_ours 10000 329997.0 2185.4 177171.5 13.8
+2 ours,_1_thread 1000 211004.0 940.0 223532.1 4.8
+2 tokio,_1_thread 10000 202168.0 1017.7 1691242.7 4.8
+2 ours 10000 400541.0 2289.6 116095.7 4.8
+2 tokio 10 138241.0 71.8 166.6 24.8
+2 tokio,_1_thread 10 188675.0 48.0 130.4 20.8
+2 hyper_on_ours 10 128856.0 77.6 161.8 32.0
+2 ours,_1_thread 10000 208850.0 954.8 1297904.8 4.8
+2 io_uring,_1_thread 1000 308705.0 3171.0 4358.1 4.1
+2 simple,_1_thread 1000 149335.0 6622.3 8203.7 4.4
+2 ours 1000 510541.0 1633.2 6063.7 4.9
+2 simple,_1_thread 10000 114686.0 86944.8 90926.1 4.3
+2 threads 10 127649.0 71.8 183.4 23.2
+2 io_uring,_1_thread 10000 133278.0 74842.2 80873.2 4.0
+2 io_uring,_1_thread 10 223148.0 36.7 125.6 4.4
+2 hyper_on_tokio 10000 310508.0 2769.1 149534.5 14.0
+2 ours 10 136590.0 71.1 167.4 6.8
+2 simple,_1_thread 10 164202.0 59.6 132.2 16.8
+2 hyper_on_tokio 1000 380163.0 2189.4 8194.6 14.2
+2 hyper_on_tokio 10 128365.0 77.2 176.2 48.0
+2 spawn_and_wait ours_1_threads 289 ns
+2 spawn_many ours_1_threads 555 ns
+2 there_and_back ours_1_threads 213 ns
+2 spawn_and_wait ours_4_threads 1128 ns
+2 spawn_many ours_4_threads 804 ns
+2 there_and_back ours_4_threads 797 ns
+2 spawn_and_wait tokio_1_threads 209 ns
+2 spawn_many tokio_1_threads 426 ns
+2 there_and_back tokio_1_threads 261 ns
+2 spawn_and_wait tokio_4_threads 580 ns
+2 spawn_many tokio_4_threads 464 ns
+2 there_and_back tokio_4_threads 707 ns
+3 simple,_1_thread 10000 115194.0 86996.4 92128.3 4.3
+3 tokio 10 134500.0 72.8 169.8 24.8
+3 simple,_1_thread 1000 146883.0 6727.8 8572.2 4.5
+3 tokio 10000 393260.0 2350.0 121057.1 4.8
+3 threads 10000 273682.0 33084.9 165718.2 13.7
+3 hyper_on_tokio 10000 300177.0 3310.4 150053.6 14.0
+3 ours 1000 490787.0 1677.1 6560.0 4.9
+3 io_uring,_1_thread 10000 131909.0 74149.5 80480.6 4.0
+3 hyper_on_ours 10 124335.0 79.3 178.0 32.4
+3 ours,_1_thread 1000 198092.0 1003.2 241495.3 4.8
+3 tokio,_1_thread 1000 191566.0 1073.3 147570.6 4.9
+3 tokio 1000 521776.0 1614.2 5765.8 5.0
+3 ours 10 137540.0 70.9 165.6 6.8
+3 hyper_on_ours 1000 386001.0 1929.3 10112.0 14.1
+3 tokio,_1_thread 10000 199485.0 1031.0 1703902.3 4.8
+3 ours,_1_thread 10000 208911.0 951.9 1317441.9 4.8
+3 threads 1000 369337.0 2219.1 12276.3 13.9
+3 ours 10000 396830.0 2333.8 115201.5 4.8
+3 ours,_1_thread 10 193868.0 45.8 124.4 5.6
+3 threads 10 132301.0 69.8 166.9 16.8
+3 hyper_on_tokio 10 125956.0 78.5 180.6 39.2
+3 hyper_on_ours 10000 318749.0 3044.3 172209.0 13.8
+3 tokio,_1_thread 10 189389.0 48.4 123.2 27.2
+3 simple,_1_thread 10 160928.0 60.5 139.2 13.2
+3 io_uring,_1_thread 10 234764.0 35.4 114.0 4.4
+3 io_uring,_1_thread 1000 304246.0 3244.7 4269.4 4.1
+3 hyper_on_tokio 1000 374226.0 2223.4 8642.6 14.2
+3 spawn_and_wait tokio_1_threads 241 ns
+3 spawn_many tokio_1_threads 459 ns
+3 there_and_back tokio_1_threads 266 ns
+3 spawn_and_wait tokio_4_threads 603 ns
+3 spawn_many tokio_4_threads 457 ns
+3 there_and_back tokio_4_threads 702 ns
+3 spawn_and_wait ours_1_threads 273 ns
+3 spawn_many ours_1_threads 535 ns
+3 there_and_back ours_1_threads 216 ns
+3 spawn_and_wait ours_4_threads 1059 ns
+3 spawn_many ours_4_threads 759 ns
+3 there_and_back ours_4_threads 769 ns
+4 ours,_1_thread 1000 200767.0 979.1 236947.4 4.8
+4 hyper_on_tokio 10 129137.0 76.7 171.0 38.8
+4 hyper_on_ours 1000 383419.0 1895.9 10670.5 14.1
+4 io_uring,_1_thread 10000 135775.0 74242.6 81060.4 4.0
+4 threads 10000 310024.0 28179.7 135488.8 13.7
+4 hyper_on_tokio 1000 368806.0 2328.0 8080.2 14.2
+4 tokio 10000 393745.0 2398.5 117562.1 4.8
+4 ours 10 133653.0 72.2 174.3 6.8
+4 simple,_1_thread 10000 114604.0 86798.8 93814.7 4.3
+4 tokio,_1_thread 1000 190661.0 1086.2 146015.1 5.0
+4 tokio 1000 496309.0 1705.3 6235.9 5.0
+4 tokio,_1_thread 10 190567.0 47.9 125.1 27.2
+4 hyper_on_ours 10000 320703.0 2806.2 157977.0 13.8
+4 io_uring,_1_thread 1000 308579.0 3174.0 4366.2 4.1
+4 simple,_1_thread 1000 147654.0 6693.2 8671.8 4.5
+4 ours 1000 509303.0 1617.6 6283.5 4.9
+4 tokio,_1_thread 10000 201353.0 1020.1 1710964.7 4.8
+4 threads 10 135598.0 67.5 164.2 23.2
+4 threads 1000 367169.0 2197.0 12037.6 13.9
+4 ours 10000 397295.0 2417.3 119788.4 4.8
+4 ours,_1_thread 10 196466.0 45.1 120.2 10.4
+4 tokio 10 138216.0 72.0 161.4 31.2
+4 hyper_on_tokio 10000 311427.0 2804.2 143456.0 14.0
+4 hyper_on_ours 10 128052.0 77.1 169.2 38.0
+4 ours,_1_thread 10000 205538.0 961.0 1351006.9 4.8
+4 io_uring,_1_thread 10 230860.0 35.9 115.6 4.4
+4 simple,_1_thread 10 166260.0 59.6 122.3 16.0
+4 spawn_and_wait tokio_1_threads 209 ns
+4 spawn_many tokio_1_threads 451 ns
+4 there_and_back tokio_1_threads 265 ns
+4 spawn_and_wait tokio_4_threads 634 ns
+4 spawn_many tokio_4_threads 443 ns
+4 there_and_back tokio_4_threads 693 ns
+4 spawn_and_wait ours_1_threads 268 ns
+4 spawn_many ours_1_threads 550 ns
+4 there_and_back ours_1_threads 220 ns
+4 spawn_and_wait ours_4_threads 1388 ns
+4 spawn_many ours_4_threads 801 ns
+4 there_and_back ours_4_threads 900 ns
+5 hyper_on_tokio 10 126693.0 77.7 178.7 32.0
+5 simple,_1_thread 1000 141452.0 6910.4 9782.0 4.5
+5 io_uring,_1_thread 10000 131880.0 65431.8 82795.0 4.0
+5 tokio 10 139179.0 69.3 178.5 25.2
+5 tokio,_1_thread 1000 182742.0 1092.0 146958.3 4.9
+5 tokio,_1_thread 10000 149642.0 1272.7 1332372.0 4.8
+5 simple,_1_thread 10 110366.0 82.4 262.3 14.0
+5 ours 10 116334.0 79.9 219.5 7.2
+5 io_uring,_1_thread 1000 286417.0 3412.5 4994.2 4.1
+5 io_uring,_1_thread 10 182147.0 43.3 202.3 4.4
+5 ours 10000 372544.0 2554.7 126832.6 4.7
+5 threads 10000 248651.0 6275.6 191614.0 13.7
+5 tokio,_1_thread 10 175027.0 52.1 139.8 20.8
+5 tokio 10000 373678.0 2496.9 124223.2 4.8
+5 ours 1000 466321.0 1770.7 6936.7 4.9
+5 hyper_on_tokio 10000 295575.0 3945.2 141567.8 14.0
+5 hyper_on_ours 1000 363686.0 2120.5 10691.4 14.1
+5 ours,_1_thread 1000 195774.0 1012.4 236675.0 4.8
+5 hyper_on_ours 10 112401.0 85.0 208.9 32.0
+5 simple,_1_thread 10000 110566.0 90067.9 95211.1 4.3
+5 ours,_1_thread 10000 190328.0 1045.3 1380345.2 4.8
+5 hyper_on_tokio 1000 331805.0 2277.6 10527.3 14.3
+5 hyper_on_ours 10000 296360.0 3630.4 186839.9 13.8
+5 ours,_1_thread 10 177467.0 49.6 144.5 5.6
+5 threads 1000 271948.0 3034.4 17207.4 13.8
+5 tokio 1000 468382.0 1770.0 6957.1 5.0
+5 threads 10 109928.0 87.3 203.2 23.2
+5 spawn_and_wait ours_1_threads 295 ns
+5 spawn_many ours_1_threads 581 ns
+5 there_and_back ours_1_threads 214 ns
+5 spawn_and_wait ours_4_threads 1122 ns
+5 spawn_many ours_4_threads 837 ns
+5 there_and_back ours_4_threads 943 ns
+5 spawn_and_wait tokio_1_threads 233 ns
+5 spawn_many tokio_1_threads 466 ns
+5 there_and_back tokio_1_threads 280 ns
+5 spawn_and_wait tokio_4_threads 625 ns
+5 spawn_many tokio_4_threads 495 ns
+5 there_and_back tokio_4_threads 762 ns
+
+# medians: questions per second (lowest to highest), median and slowest 1% in microseconds, KiB per connection
+    10 ours                    136590 (116334 to 141301)       71.1     167.4     6.8
+    10 tokio                   138241 (134500 to 141311)       71.8     166.6    25.2
+    10 threads                 127649 (98322 to 135598)       71.8     183.4    23.2
+    10 ours, 1 thread          193868 (177467 to 204903)       45.8     124.4     5.6
+    10 tokio, 1 thread         188675 (175027 to 190567)       48.3     125.1    20.8
+    10 simple, 1 thread        160928 (110366 to 166260)       60.5     139.2    15.6
+    10 io_uring, 1 thread      230860 (182147 to 234764)       35.9     115.6     4.4
+    10 hyper on ours           124335 (112401 to 128856)       77.8     178.0    32.0
+    10 hyper on tokio          128365 (125956 to 129137)       77.7     176.2    38.8
+  1000 ours                    508965 (466321 to 510541)     1633.2    6365.9     4.9
+  1000 tokio                   502379 (468382 to 657418)     1695.9    6123.6     5.0
+  1000 threads                 369337 (271948 to 465608)     2197.0   12037.6    13.9
+  1000 ours, 1 thread          200767 (195774 to 211004)      979.1  236675.0     4.8
+  1000 tokio, 1 thread         191566 (182742 to 200182)     1073.3  146015.1     5.0
+  1000 simple, 1 thread        147654 (141452 to 149335)     6693.2    8671.8     4.5
+  1000 io_uring, 1 thread      308579 (286417 to 358138)     3174.0    4358.1     4.1
+  1000 hyper on ours           384081 (363686 to 398109)     1895.9   10577.3    14.1
+  1000 hyper on tokio          374226 (331805 to 436824)     2223.4    8194.6    14.2
+ 10000 ours                    396830 (362943 to 400541)     2417.3  119788.4     4.8
+ 10000 tokio                   393745 (373678 to 397226)     2398.5  119179.5     4.8
+ 10000 threads                 267886 (237005 to 310024)    29102.3  165718.2    13.7
+ 10000 ours, 1 thread          205538 (190328 to 208911)      961.0 1351006.9     4.8
+ 10000 tokio, 1 thread         199485 (149642 to 202168)     1031.0 1703902.3     4.8
+ 10000 simple, 1 thread        114604 (110566 to 115194)    86986.5   93814.7     4.3
+ 10000 io_uring, 1 thread      133278 (131880 to 135775)    74149.5   81060.4     4.0
+ 10000 hyper on ours           320703 (296360 to 329997)     2806.2  176021.6    13.8
+ 10000 hyper on tokio          309300 (295575 to 311427)     2804.2  149534.5    14.0
+# nanoseconds, medians (lowest to highest)
+spawn_and_wait  1 threads  ours      289 (268 to 295)
+spawn_and_wait  1 threads  tokio     209 (205 to 241)
+spawn_and_wait  4 threads  ours     1128 (1059 to 1388)
+spawn_and_wait  4 threads  tokio     603 (580 to 634)
+spawn_many      1 threads  ours      555 (535 to 590)
+spawn_many      1 threads  tokio     453 (426 to 466)
+spawn_many      4 threads  ours      801 (759 to 837)
+spawn_many      4 threads  tokio     464 (443 to 495)
+there_and_back  1 threads  ours      216 (213 to 292)
+there_and_back  1 threads  tokio     265 (257 to 280)
+there_and_back  4 threads  ours      900 (769 to 950)
+there_and_back  4 threads  tokio     707 (693 to 762)

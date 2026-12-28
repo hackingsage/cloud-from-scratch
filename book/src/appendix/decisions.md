@@ -4,6 +4,11 @@ What we decided, what else was possible, and why. Newest first.
 
 | Decision | Instead of | Why |
 |---|---|---|
+| The reactor is always handed over | only if there's more work | a long task would make all timers late, by a whole second in our test. It costs nothing that we could measure |
+| A queue with claimed places | the classic Chase-Lev queue | that one reads a place before it knows whether it may, which Rust forbids for normal memory |
+| `Wake` for an `Arc` | a table of functions by hand | no `unsafe`, for the price of a second pointer |
+| Edge-triggered, registered once | asking for each wait | one system call less for each wait. The price is a number that counts the news |
+| Everything by hand on `std` and `libc` | libraries for `epoll` and the queues | wakeups get lost exactly where these parts meet |
 | Delve as the real project of Part II | BugStalker, which is in Rust like ours | it takes contributions from outside, and BugStalker merged none in half a year |
 | Watchpoints with debug registers only | stepping and comparing | thousands of times faster. The price is four places at most |
 | Say `<optimized out>` | show what's in the register | a wrong value is worse than none |

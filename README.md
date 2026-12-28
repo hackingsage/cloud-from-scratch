@@ -13,7 +13,7 @@ It's the systems companion of [Inference From Scratch](https://github.com/hackin
 |---|---|---|---|---|---|
 | 1 | Memory allocator | [`alloc/`](alloc/) | C | virtual memory, threads, atomics | **built** |
 | 2 | Debugger | [`debug/`](debug/) | Rust | processes, signals, machine code | **built** |
-| 3 | Async runtime | `runtime/` | Rust | `epoll`, wakeups, scheduling | planned |
+| 3 | Async runtime | [`runtime/`](runtime/) | Rust | `epoll`, wakeups, scheduling | **built** |
 | 4 | TCP/IP stack | `net/` | Rust | packets, retransmission, congestion | planned |
 | 5 | Storage engine | `store/` | Rust | B+trees, crash safety, transactions | planned |
 | 6 | Container runtime | `box/` | Go | namespaces, cgroups, images | planned |
@@ -104,6 +104,46 @@ gcc -g -o /tmp/shop tests/programs/shop.c
 
 It needs Rust 1.100, and GDB for the tests. [The story of its worst bug](https://hackingsage.github.io/cloud-from-scratch/debug/hunt.html), and
 [all measurements](book/data/debug-bench.txt). For real work, take GDB, LLDB or Delve.
+
+## Project 3: the async runtime
+
+`runtime` lets a few threads look after thousands of connections. It's what Tokio does, made by hand on the standard library and `libc`.
+
+```rust
+use runtime::{block_on, net::TcpListener, spawn};
+
+fn main() -> std::io::Result<()> {
+    block_on(async {
+        let listener = TcpListener::bind("127.0.0.1:8080")?;
+        loop {
+            let (stream, _) = listener.accept().await?;
+            spawn(async move {
+                let mut buffer = [0; 1024];
+                while let Ok(n @ 1..) = stream.read(&mut buffer).await {
+                    if stream.write_all(&buffer[..n]).await.is_err() {
+                        break;
+                    }
+                }
+            });
+        }
+    })
+}
+```
+
+```bash
+cd runtime
+cargo run --release --example hyper_server -- /tmp    # then: curl http://127.0.0.1:8080/
+```
+
+| | |
+|---|---|
+| A real server | [`hyper`](https://hyper.rs) runs on it: 1 GiB downloads, 200 at once, and 10,000 open connections that use no processor time while they're quiet |
+| Next to Tokio | as fast with an echo server and with `hyper`, from 10 to 10,000 connections. Starting tasks takes up to twice as long |
+| Every order of the threads | 11 tests with `loom` for the task, the queue, the channel, and falling asleep |
+| Tests | 158 million random tasks in 39 minutes, ThreadSanitizer, Miri, and eighteen planted mistakes, each caught by the test that's meant for it |
+
+It needs Linux on x86-64 and Rust 1.100. [How it was measured](https://hackingsage.github.io/cloud-from-scratch/runtime/real-programs.html), and
+[all numbers](book/data/runtime-bench.txt), measured in a Fedora VM on a Core Ultra 9 185H. For real work, take Tokio.
 
 ## License
 

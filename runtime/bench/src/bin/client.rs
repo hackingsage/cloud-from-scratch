@@ -15,10 +15,15 @@ fn main() {
     let phase = Arc::new(AtomicU32::new(0));
     let runtime = tokio::runtime::Builder::new_multi_thread().worker_threads(4).enable_all().build().unwrap();
     runtime.block_on(async {
-        let mut tasks = Vec::new();
-        for number in 0..count {
-            let mut stream = TcpStream::connect(("127.0.0.1", port as u16)).await.unwrap();
+        // First all connections, and then the questions. Otherwise the first ones would keep the server from accepting.
+        let mut streams = Vec::new();
+        for _ in 0..count {
+            let stream = TcpStream::connect(("127.0.0.1", port as u16)).await.unwrap();
             stream.set_nodelay(true).unwrap();
+            streams.push(stream);
+        }
+        let mut tasks = Vec::new();
+        for (number, mut stream) in (0..count).zip(streams) {
             let phase = phase.clone();
             tasks.push(tokio::spawn(async move {
                 let mut times: Vec<u32> = Vec::new();
@@ -45,7 +50,10 @@ fn main() {
                     if now == 1 {
                         times.push(start.elapsed().as_nanos() as u32);
                     }
-                    assert!(if http { answer.ends_with(b"Hello!") } else { answer == question }, "a wrong answer");
+                    assert!(
+                        if http { answer.ends_with(b"Hello!") } else { answer == question },
+                        "a wrong answer"
+                    );
                 }
                 times
             }));

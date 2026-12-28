@@ -28,6 +28,10 @@ cd debug && cargo fmt --check && cargo clippy
 bash debug/tests/plant.sh ~/cloud-build/debug-plant                           # after changes in debug/; 11 minutes
 bash debug/tests/real.sh debug/target/debug/debug ~/cloud-build/mimalloc      # needs mimalloc 3.7.3 (book, Part I)
 bash debug/tests/every_address.sh debug/target/debug/examples/where PROGRAM   # after changes in lines.rs
+cd runtime && cargo test && cargo fmt --check && cargo clippy --all-targets   # half a minute
+cd runtime && RUSTFLAGS="--cfg every_order" cargo test --release --lib every_order    # after changes in task, queue, idle or channel
+bash runtime/tests/real.sh HYPER_SERVER LIBALLOC DEBUG                        # three programs that must be built first, see its head; 2 minutes
+bash runtime/tests/plant.sh ~/cloud-build/runtime-plant                       # after changes in runtime/; PLANT_MINUTES minutes
 gcc -std=gnu11 -Wall -o /tmp/c book/code/just_enough.c && /tmp/c
 python3 book/check_links.py && mdbook build book
 ```
@@ -55,6 +59,12 @@ python3 book/check_links.py && mdbook build book
 - **A size that nobody knows is `None`, never 0.** Otherwise all rows of `int m[n][n]` look like the first.
 - **After `exec`, no address of the old program means anything.** Compare `generation` before you take a breakpoint out.
 - **Nothing from a file or from the program may cause a panic:** no `unwrap`, no indexing, no unchecked arithmetic. `tests/strange.rs` looks for them.
+- **In `runtime/`, `wake` writes the state even if nothing changes.** Without that, the next run may not see the news.
+- **First announce, then look again:** in `lie_down`, `poll_file`, `change` and `Send::poll`. Never swap the two, and keep the `fence`s in `idle.rs`.
+- **`try_hold` uses `then`, not `then_some`.** The latter opens the reactor for others.
+- **Whoever is woken for one free place and is dropped must pass the wakeup on** (`Send::drop` in `channel.rs`).
+- **Wakers are never dropped or called under a lock.** That may run somebody's code.
+- **Tests of the runtime that could hang run inside of `within`**, those that look at the whole process inside of `alone`.
 - **`functions_at` differs from GDB on purpose** in 3.6% of the addresses in mimalloc. Its comment says why.
 - **Fedora's mimalloc package doesn't replace `malloc`.** `bench/run.py` stops if an allocator isn't really in use. Keep that check.
 

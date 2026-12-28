@@ -61,7 +61,11 @@ def measure(name: str, count: int) -> tuple[float, float, float, float]:
             stdout=subprocess.PIPE,
             text=True,
         )
-        time.sleep(3)
+        # In the middle of the questions: when all connections are there, and a little later
+        while len(os.listdir(f"/proc/{server.pid}/fd")) < count:
+            assert client.poll() is None, f"{name}: the client gave up"
+            time.sleep(0.1)
+        time.sleep(2)
         assert is_really(server.pid, mark), f"{name} isn't what it says"
         used = (memory(server.pid) - before) / count
         out = client.communicate(timeout=60)[0]

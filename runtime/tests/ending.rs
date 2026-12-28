@@ -181,7 +181,7 @@ fn ends_in_the_middle_of_work() {
                     let (held, sender) = (Counted(count.clone()), sender.clone());
                     spawn(async move {
                         let _held = held;
-                        for n in 0.. {
+                        for n in 0..u64::MAX {
                             let _ = sender.send(n).await;
                             unblock(|| ()).await.unwrap();
                             sleep(Duration::from_micros(n % 50)).await;

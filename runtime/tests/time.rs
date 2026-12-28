@@ -142,8 +142,9 @@ fn moves_to_another_task() {
 
 #[test]
 fn moves_to_another_runtime() {
+    // Registered in the first one, and waited for in the second one
     within(5, || {
-        let mut sleep = block_on(async { sleep(50 * MS) });
+        let mut sleep = sleep(50 * MS);
         block_on(async { assert!(timeout(5 * MS, &mut sleep).await.is_err()) });
         block_on(sleep);
     });

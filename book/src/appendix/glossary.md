@@ -10,6 +10,10 @@
 
 **Breakpoint.** A place in the program where the debugger wants to stop it. [More](../debug/one-byte.md)
 
+**Budget.** How much a task may do before it's somebody else's turn. [More](../runtime/time.md)
+
+**Cancel safe.** Nothing is lost if this function is dropped while it waits. [More](../runtime/time.md)
+
 **CFA (canonical frame address).** Where the stack was before a function was called. It identifies the call. [More](../debug/callers.md)
 
 **Class (size class).** All sizes that are rounded up to the same block size. [More](../alloc/segments.md)
@@ -20,23 +24,35 @@
 
 **DWARF.** The format in which compilers describe a program for debuggers. [More](../debug/lines.md)
 
+**Edge-triggered.** `epoll` tells you only when something changes, and not as long as it's true. [More](../runtime/sockets.md)
+
+**epoll.** A list in the kernel of files that you want to hear about. [More](../runtime/waiting.md)
+
 **Fragmentation.** Free memory that nobody can use. [More](../alloc/going-wrong.md)
+
+**Future.** A value that can be asked: "are you done?" [More](../runtime/future.md)
 
 **Heap.** In this book: the pages that belong to one thread. In general, all memory that comes from `malloc`.
 
 **Inlining.** The compiler copies a function into its caller instead of calling it. [More](../debug/lines.md)
 
+**Lost wakeup.** Somebody goes to sleep in the moment in which the news arrives. [More](../runtime/wakers.md)
+
 **Mapped and resident.** Addresses that a program may use, and memory that's really there. [More](../alloc/pages.md)
+
+**Page fault.** The processor finds no memory behind an address, and asks Linux. Usually harmless.
 
 **Page.** For the processor and Linux, 4 KiB. In our allocator, 64 or 512 KiB with blocks of one size.
 
-**Page fault.** The processor finds no memory behind an address, and asks Linux. Usually harmless.
+**Pin.** The promise that a value won't be moved any more. [More](../runtime/future.md)
 
 **Preloading.** `LD_PRELOAD` puts a library in front of all others, so that its functions are found first. [More](../alloc/real-programs.md)
 
 **ptrace.** The system call with which one process holds another. [More](../debug/control.md)
 
 **Race (data race).** Two threads use the same memory at once, at least one of them writes, and nothing orders them.
+
+**Reactor.** The part of a runtime that waits for the world outside. [More](../runtime/sockets.md)
 
 **Segment.** 4 MiB that our allocator gets from Linux at once. [More](../alloc/segments.md)
 
@@ -47,3 +63,7 @@
 **Undefined behaviour.** The program breaks a rule of C, and anything may happen. Often nothing, at first.
 
 **Virtual memory.** Each process has its own addresses, and a table says where they really are. [More](../alloc/pages.md)
+
+**Waker.** With it, somebody can say: ask this task again. [More](../runtime/wakers.md)
+
+**Work stealing.** A thread without work takes some from another one. [More](../runtime/threads.md)

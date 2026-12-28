@@ -31,6 +31,17 @@
 - [Threads, Watchpoints and a Memory Bug](debug/hunt.md)
 - [The Real One: Delve](debug/the-real-one.md)
 
+# Part III: The Async Runtime (Rust)
+
+- [What Waiting Costs](runtime/waiting.md)
+- [A Future by Hand](runtime/future.md)
+- [Who Wakes Me?](runtime/wakers.md)
+- [Sockets](runtime/sockets.md)
+- [Time](runtime/time.md)
+- [Many Threads](runtime/threads.md)
+- [Real Programs](runtime/real-programs.md)
+- [The Real One: Tokio](runtime/the-real-one.md)
+
 # Appendix
 
 - [Glossary](appendix/glossary.md)
