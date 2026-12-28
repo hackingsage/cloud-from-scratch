@@ -58,6 +58,8 @@ So `was_all` in the code above tells whether a result means "that was all". Then
 
 And the 2 GiB? I didn't know about that. I looked up afterwards how Tokio does it, and found the same trick, together with a change that was only nine days old: *"io: keep readiness after capped reads"*. Linux moves at most 2 GiB with one call. A read of exactly that size stops because of Linux, and not because the socket is empty. Then "wait for news" can mean forever. Somebody had just found this in Tokio, and I had just built the same mistake into ours. [Chapter 8](the-real-one.md) shows the change.
 
+(There's a second exception, older than most of us: TCP can mark a byte as "urgent", and a read stops in front of it, whatever comes behind. Tokio ignores that, and so do we. It's a `shortcut:` in the code.)
+
 > [!WARNING]
 > **Common mistake: the end that comes together with the data**
 >
@@ -84,7 +86,7 @@ And `Async` takes the file out of `epoll` *before* it closes it. That looks unne
 {{#include ../../../runtime/src/net.rs:connect}}
 ```
 
-`connect` takes as long as the way there and back, so it mustn't block either. Linux says "in progress", and the socket becomes *writable* when it's done, or when it has failed. Which of the two, we have to ask. The standard library has no `connect` that doesn't wait, so `sys.rs` makes the system call itself. It's the only place in the sockets that needs `unsafe`.
+`connect` takes as long as the way there and back, so it mustn't block either. Linux says "in progress", and the socket becomes *writable* when it's done, or when it has failed. Which of the two, we have to ask. The standard library has no `connect` that doesn't wait, so `sys.rs` makes the system call itself.
 
 ## No more files
 

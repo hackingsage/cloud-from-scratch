@@ -69,21 +69,21 @@ Five rounds in random order, medians, in a Fedora VM on a Core Ultra 9 185H. The
 
 | Connections | 10 | 1,000 | 10,000 |
 |---|---|---|---|
-| **Ours**, 4 threads | 137 | 509 | 397 |
-| **Tokio**, 4 threads | 138 | 502 | 394 |
-| One thread for each connection | 128 | 369 | 268 |
-| `hyper` on ours | 124 | 384 | 321 |
-| `hyper` on Tokio | 128 | 374 | 309 |
+| **Ours**, 4 threads | 128 | 459 | 366 |
+| **Tokio**, 4 threads | 111 | 394 | 368 |
+| One thread for each connection | 117 | 302 | 230 |
+| `hyper` on ours | 105 | 337 | 292 |
+| `hyper` on Tokio | 116 | 329 | 253 |
 
-The two are equal, within the noise. That needs an explanation, because Tokio has had ten years, and ours a few days.
+The two are equal, within the noise. It may look as if ours won here and there. But single rounds differ by 30% and more, and in an earlier measurement the same rows were level. That needs an explanation, because Tokio has had ten years, and ours a few days.
 
 The explanation is that this test hardly measures the runtime. Most of the time goes into system calls: `read`, `write`, `epoll_wait`. Both make the same ones. Where the runtime itself counts, Tokio is ahead:
 
 | Nanoseconds | Ours, 1 thread | Tokio, 1 thread | Ours, 4 threads | Tokio, 4 threads |
 |---|---|---|---|---|
-| Start a task and wait for it | 289 | **209** | 1,128 | **603** |
-| Start a million tasks, for each | 555 | **453** | 801 | **464** |
-| There and back through channels | **216** | 265 | 900 | **707** |
+| Start a task and wait for it | 297 | **236** | 1,297 | **674** |
+| Start a million tasks, for each | 624 | **517** | 899 | **485** |
+| There and back through channels | **222** | 271 | 1,130 | **821** |
 
 And Tokio does all that on Linux, macOS, Windows and more, with processes, signals, UDP, and tools for looking inside.
 
@@ -91,28 +91,28 @@ And Tokio does all that on Linux, macOS, Windows and more, with processes, signa
 
 | Connections, one thread | 10 | 1,000 | 10,000 |
 |---|---|---|---|
-| Ours | 194 | 201 | 206 |
-| Tokio | 189 | 192 | 199 |
-| `simple.rs` | 161 | 148 | 115 |
-| `io_uring`, by hand | **231** | **309** | 133 |
+| Ours | 159 | 190 | 153 |
+| Tokio | 166 | 179 | 176 |
+| `simple.rs` | 135 | 123 | 105 |
+| `io_uring`, by hand | **200** | **261** | 129 |
 
-`io_uring` hands in many wishes with one system call. With 1,000 connections, that's 50% more answers. It's 200 lines, in `bench/src/bin/uring.rs`, and worth reading.
+`io_uring` hands in many wishes with one system call. With 1,000 connections, that's over a third more answers. It's 200 lines, in `bench/src/bin/uring.rs`, and worth reading.
 
 But look at the last column. Did it get slow? I looked at how long the answers took, and found the most interesting line of the whole table:
 
 | 10,000 connections, one thread | Half of the answers | The slowest 1% |
 |---|---|---|
-| Ours | 1 ms | **1,351 ms** |
-| Tokio | 1 ms | **1,704 ms** |
-| `simple.rs` | 87 ms | 94 ms |
-| `io_uring` | 74 ms | 81 ms |
+| Ours | 1 ms | **1,460 ms** |
+| Tokio | 1 ms | **1,718 ms** |
+| `simple.rs` | 94 ms | 107 ms |
+| `io_uring` | 76 ms | 82 ms |
 
 > [!IMPORTANT]
 > **Pause and predict**
 >
 > `simple.rs` and `io_uring` serve everybody in turn. With ours and Tokio, some get an answer after one millisecond, and others wait for more than a second. Where do those wait? Think of the 256 places in a worker's queue.
 
-What doesn't fit goes into the *shared* queue. As long as a worker has something in its own, it only looks there every 61st time. So those who made it into the own queue are served again and again, and the others wait outside. To check that, I made the queue so large that everything fits. All answers took 72 to 80 milliseconds, and there were a quarter fewer of them.
+What doesn't fit goes into the *shared* queue. As long as a worker has something in its own, it only looks there every 61st time. So those who made it into the own queue are served again and again, and the others wait outside. To check that, I made the queue so large that everything fits. Half of the answers took 66 to 70 milliseconds and the slowest 1% no more than 100, and there were a third fewer of them.
 
 So nobody is better here. Serving a few connections again and again is fast, because their data is still in the processor's cache. It's unfair, too. If somebody shows you only the number of questions per second, ask for the slowest 1%.
 

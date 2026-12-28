@@ -1,0 +1,18 @@
+# 2026-12-28 10:07, Fedora VM on a Core Ultra 9 185H, Linux 7.3.6-200.fc44.x86_64
+
+# 10,000 connections that have asked once and are quiet now. KiB
+# server round threads VmRSS KernelStack+PageTables
+threads, 1 10001 138820 201544
+ours echo 4, 1 5 50048 340
+threads, 2 10001 138896 200972
+ours echo 4, 2 5 50012 680
+threads, 3 10001 138796 200956
+ours echo 4, 3 5 49936 392
+
+# One worker, 10,000 connections that ask all the time: places in the worker's own queue, round, questions per second, median and slowest 1% in microseconds
+256 1 227209 874.0 1309420.7
+32768 1 147535 66145.9 100036.0
+256 2 219196 900.5 1349435.6
+32768 2 149436 66632.3 75638.7
+256 3 209980 946.4 1266480.7
+32768 3 141910 69812.9 91776.2

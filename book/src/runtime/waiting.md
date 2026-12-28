@@ -24,11 +24,11 @@ I tried it, in the Fedora VM. Each connection sent one question, and then all we
 | 10,000 quiet connections | Threads | Memory of the process | Kernel stacks and page tables |
 |---|---|---|---|
 | One thread for each | 10,001 | 136 MiB | 196 MiB |
-| Our runtime | **5** | **49 MiB** | **1 MiB** |
+| Our runtime | **5** | **49 MiB** | **0.4 MiB** |
 
-The second column of memory is easy to overlook, because `top` doesn't show it. For each thread, *the kernel* has a stack, too. Per connection, that's 34 KiB altogether against 5.
+(Raw data: `book/data/runtime-extra.txt`.) The second column of memory is easy to overlook, because `top` doesn't show it. For each thread, *the kernel* has a stack, too. Per connection, that's 34 KiB altogether against 5.
 
-And if they're not quiet? With 10,000 connections that all ask as fast as they can, the threads answered 268,000 questions per second and our runtime 397,000. Half of the answers took longer than 29 milliseconds with threads, and longer than 2.4 with ours. Each question wakes a thread, and Linux has to choose between thousands of them.
+And if they're not quiet? With 10,000 connections that all ask as fast as they can, the threads answered 230,000 questions per second and our runtime 366,000. Half of the answers took longer than 35 milliseconds with threads, and longer than 2.6 with ours. Each question wakes a thread, and Linux has to choose between thousands of them.
 
 So threads aren't slow. They're just too large for doing nothing.
 

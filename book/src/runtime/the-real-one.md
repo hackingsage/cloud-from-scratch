@@ -32,7 +32,7 @@ With separate bits: RUNNING and NOTIFIED can be set at the same time. It's the s
 | `lie_down`, look again | [`transition_worker_to_parked`](https://github.com/tokio-rs/tokio/blob/tokio-1.55.0/tokio/src/runtime/scheduler/multi_thread/idle.rs#L86) | both counters in one number |
 | nothing | [`lifo_slot`](https://github.com/tokio-rs/tokio/blob/tokio-1.55.0/tokio/src/runtime/scheduler/multi_thread/worker.rs#L125) | the task that was woken last runs next. Its data is still in the cache |
 | a `BTreeMap` of timers | [a wheel](https://github.com/tokio-rs/tokio/blob/tokio-1.55.0/tokio/src/runtime/time/wheel/mod.rs#L22) | putting in and taking out doesn't get slower with many timers |
-| 128 operations in a turn | [`Budget`](https://github.com/tokio-rs/tokio/blob/tokio-1.55.0/tokio/src/task/coop/mod.rs#L115) | the same number, but also in its locks, timers and most other things |
+| 128 operations in a turn, and `give_back` | [`Budget`](https://github.com/tokio-rs/tokio/blob/tokio-1.55.0/tokio/src/task/coop/mod.rs#L115) | the same number, but also in its locks, timers and most other things |
 | 11 tests with `loom` | [whole files of them](https://github.com/tokio-rs/tokio/tree/tokio-1.55.0/tokio/src/runtime/tests) | `loom` was made for this |
 
 ## The nine-day-old bug
@@ -165,6 +165,6 @@ The four questions of a systems engineer:
 1. **Who owns this?** Whoever has moved the state to RUNNING owns the future. Nobody else may even look.
 2. **What does it cost?** Waiting should cost memory and nothing else: 5 KiB for each connection, and 0 milliseconds.
 3. **What if it stops right here?** Between looking and sleeping. Between waking and running. That was the question of the whole part.
-4. **How would I know?** Try every order, with `loom`. Try millions of random ones. And break it on purpose: 18 planted mistakes, and the right test must catch each one.
+4. **How would I know?** Try every order, with `loom`. Try millions of random ones. And break it on purpose: 22 planted mistakes, and the right test must catch each one.
 
 In the next part, we'll go below the sockets, and build TCP itself.

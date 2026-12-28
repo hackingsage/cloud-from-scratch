@@ -23,6 +23,7 @@ stateDiagram-v2
     IDLE --> READY: wake
     RUNNING --> WOKEN: wake
     WOKEN --> READY: Pending
+    WOKEN --> DONE: Ready
     DONE --> [*]
 ```
 

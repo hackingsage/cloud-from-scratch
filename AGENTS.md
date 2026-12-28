@@ -61,6 +61,7 @@ python3 book/check_links.py && mdbook build book
 - **Nothing from a file or from the program may cause a panic:** no `unwrap`, no indexing, no unchecked arithmetic. `tests/strange.rs` looks for them.
 - **In `runtime/`, `wake` writes the state even if nothing changes.** Without that, the next run may not see the news.
 - **First announce, then look again:** in `lie_down`, `poll_file`, `change` and `Send::poll`. Never swap the two, and keep the `fence`s in `idle.rs`.
+- **Waiting costs no budget:** whatever returns `Pending` by itself calls `give_back`, or a task that waits for 129 things never sleeps.
 - **`try_hold` uses `then`, not `then_some`.** The latter opens the reactor for others.
 - **Whoever is woken for one free place and is dropped must pass the wakeup on** (`Send::drop` in `channel.rs`).
 - **Wakers are never dropped or called under a lock.** That may run somebody's code.

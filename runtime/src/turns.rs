@@ -43,14 +43,16 @@ pub(crate) fn poll_budget(cx: &mut Context) -> Poll<()> {
         }
     }
 }
+// ANCHOR_END: budget
 
+// ANCHOR: give_back
 pub(crate) fn give_back() {
     let left = LEFT.get();
     if left != NO_LIMIT {
         LEFT.set(left + 1);
     }
 }
-// ANCHOR_END: budget
+// ANCHOR_END: give_back
 
 /// Lets others run first. Good for long calculations.
 pub async fn yield_now() {

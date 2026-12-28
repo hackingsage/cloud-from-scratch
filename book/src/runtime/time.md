@@ -98,9 +98,24 @@ There's another way to keep others waiting. A task reads from a connection that 
 {{#include ../../../runtime/src/turns.rs:budget}}
 ```
 
-Each turn has 128 operations. After that, `read` says `Pending` although there's data, and wakes itself at once. So the task goes to the back of the queue, and the others get their turn. Tokio does the same, and has the same number.
+Each turn has 128 operations. After that, `read` says `Pending` although there's data, and wakes itself at once. So the task goes to the back of the queue, and the others get their turn. Tokio does the same, and has the same number. (`give_back` is there, too. I should have read more closely.)
 
-I nearly missed a second half of this. A greedy task went to the back of the queue, but *the reactor* was only asked after every 61st turn. With one thread, timers came up to 9 milliseconds late. I only saw it because ThreadSanitizer slowed everything down, and a test failed there. Now we look at the reactor directly after a turn that used up its budget.
+```rust
+{{#include ../../../runtime/src/turns.rs:give_back}}
+```
+
+And this small function is the most expensive lesson of this part. My first version didn't have it: *asking* used up the budget, even if there was nothing yet. All tests were green, and so were 158 million random tasks. Then an independent reviewer let one task wait for 129 channels at once.
+
+> [!IMPORTANT]
+> **Pause and predict**
+>
+> The first 128 say "nothing yet", and each has used up one unit. What does number 129 say? And what happens then, and then, and then?
+
+It says `Pending`, wakes the task at once, and was never really asked. So the task runs again, asks the first 128, and comes to 129 with an empty budget again. A whole processor is busy with waiting. If the value arrives in channel 129, nobody ever sees it. So: **waiting isn't doing.** Whoever has to wait after all gives the unit back.
+
+Why had 158 million random tasks not found it? Because none of them ever waited for more than two things. Random tests only find what the dice can roll. Now they can.
+
+There was a second half of this. A greedy task went to the back of the queue, but *the reactor* was only asked after every 61st turn. With one thread, timers came up to 9 milliseconds late. I only saw it because ThreadSanitizer slowed everything down, and a test failed there. Now we look at the reactor directly after a turn that used up its budget.
 
 > [!WARNING]
 > **Common mistake: computing in a task**
@@ -122,7 +137,7 @@ I nearly missed a second half of this. A greedy task went to the back of the que
 <details>
 <summary><b>Solutions</b></summary>
 
-1. If both are ready, then the answer is there. It would be a pity to throw it away because of a microsecond. The test is called `ready_wins`.
+1. If both are ready, then the answer is there. It would be a pity to throw it away because of a microsecond. The test is called `ready_wins`. There's one exception: a task that has used up its turn hears "not yet" even from something that's ready. If the timeout then waited politely, a greedy future could switch it off.
 2. For "close the connection if nothing has come for 30 seconds". It moves with each request, and one timer lives as long as the connection.
 3. The contract: whoever says `Pending` must make sure that somebody calls the waker. No socket will do it here, because nothing is missing. So we do it ourselves.
 
