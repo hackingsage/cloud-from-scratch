@@ -284,7 +284,6 @@ impl Connection {
         }
         self.closing = true;
         self.state = match self.state {
-            SynSent => Closed,
             Established => FinWait1,
             CloseWait => LastAck,
             other => other, // after the hello, see `arrived`
@@ -297,12 +296,13 @@ impl Connection {
             self.reset = Some((self.sent, Some(self.expected)));
         }
         self.end(self.error);
+        self.inbox.clear();
     }
 
     /// The program has dropped it. Whatever was written still arrives. But if there's something that nobody will read, the
     /// other side should know.
     pub fn desert(&mut self) {
-        if !self.inbox.is_empty() {
+        if !self.inbox.is_empty() || self.state == SynSent {
             return self.abort();
         }
         self.deserted = true;
@@ -331,7 +331,8 @@ impl Connection {
         self.error = error;
         self.outbox.clear();
         (self.timer, self.until, self.confirm) = (None, None, Confirm::No);
-        if self.deserted || error.is_none() {
+        // What has arrived stays, until the program has read it.
+        if self.deserted {
             self.inbox.clear();
         }
     }
@@ -369,7 +370,7 @@ impl Connection {
             Some(ack) => {
                 self.something_confirmed(now, ack);
                 self.window_from = (segment.seq, ack);
-                self.state = Established;
+                self.state = if self.closing { FinWait1 } else { Established };
                 self.confirm = Confirm::Now;
             }
             None => {

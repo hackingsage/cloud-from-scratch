@@ -153,3 +153,65 @@ fn lost_confirmations() {
     let bytes: usize = world.sent.iter().filter(|s| s.1 == 0).map(|(_, _, b)| look(0, b).data.len()).sum();
     assert!(bytes < data.len() + 5000, "{bytes}");
 }
+
+// ---- What others have found in their TCP lately: smoltcp's changes 1219 and 1223 of October 2026 ----
+
+#[test]
+fn space_runs_out_while_data_is_lost() {
+    // Two segments are under way. The first is confirmed, the second is lost, and there's no space left. Then there is.
+    use net::wire::tcp::Segment;
+    let mut world = connected(5 * MS);
+    let mut now = world.now + S;
+    let a = &mut world.sides[0];
+    while a.next_segment(now).is_some() {}
+    a.write(&[7; 2 * 1460]).unwrap();
+    assert_eq!(
+        std::iter::from_fn(|| a.next_segment(now).map(|s| s.data.len())).collect::<Vec<_>>(),
+        [1460, 1460]
+    );
+    let answer =
+        |window| Segment { ack: Some(Seq(101 + 1460)), window, ..Segment::empty(1002, 1001, Seq(201)) };
+    a.arrived(now, &answer(0));
+    // It asks for space, with one byte, less and less often.
+    let mut times = Vec::new();
+    for _ in 0..4 {
+        assert!(a.next_segment(now).is_none());
+        let next = a.next_time().expect("somebody must ask");
+        assert!(next > now, "it would never sleep");
+        times.push(next - now);
+        now = next;
+        assert_eq!(a.next_segment(now).unwrap().data.len(), 1);
+        a.arrived(now, &answer(0));
+    }
+    assert!(times.windows(2).all(|t| t[1] == 2 * t[0]), "{times:?}");
+    // At last: everything that isn't confirmed goes out at once.
+    a.arrived(now, &answer(1000));
+    assert_eq!(a.next_segment(now).unwrap().data.len(), 1460);
+}
+
+#[test]
+fn goodbye_into_a_full_window() {
+    // Their last bytes fill our space exactly, and then comes their goodbye. It takes a number, but no space.
+    let mut world = connected(5 * MS);
+    let data = Dice::new(1).bytes(256 * 1024);
+    let mut sent = 0;
+    world.run(10 * S, |w| {
+        sent += w.sides[0].write(&data[sent..]).unwrap();
+        sent == data.len()
+    });
+    world.sides[0].close();
+    world.wait(20 * S);
+    let (mut got, mut space, mut over) = (0, vec![0; 100_000], false);
+    world.run(100 * S, |w| {
+        while let Ok(Some(n)) = w.sides[1].read(&mut space) {
+            assert!(space[..n] == data[got..got + n]);
+            got += n;
+            if n == 0 {
+                over = true;
+                break;
+            }
+        }
+        over
+    });
+    assert_eq!(got, data.len());
+}

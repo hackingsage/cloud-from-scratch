@@ -290,3 +290,30 @@ fn deserted_and_no_space() {
     world.wait(1000 * S);
     assert_eq!(world.sides[0].state(), Closed);
 }
+
+#[test]
+fn a_slow_reader_loses_nothing() {
+    // Everything is over, only the program hasn't read it yet. That may take longer than any waiting time.
+    for closes_first in [0, 1] {
+        let mut world = connected();
+        world.sides[1].write(b"important").unwrap();
+        world.sides[closes_first].close();
+        world.wait(S);
+        world.sides[1 - closes_first].close();
+        world.wait(200 * S);
+        assert_eq!(states(&world), [Closed; 2]);
+        let mut space = [0; 20];
+        assert_eq!(world.sides[0].read(&mut space), Ok(Some(9)));
+        assert_eq!(world.sides[0].read(&mut space), Ok(Some(0)));
+    }
+}
+
+#[test]
+fn closes_before_the_hello_is_over() {
+    let mut world = opened([100, 5000]);
+    world.sides[0].write(b"short and quick").unwrap();
+    world.sides[0].close();
+    let mut space = [0; 20];
+    world.run(S, |w| w.sides[1].read(&mut space) == Ok(Some(15)));
+    world.run(S, |w| w.sides[1].read(&mut space) == Ok(Some(0)));
+}
