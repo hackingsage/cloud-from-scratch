@@ -1,0 +1,11 @@
+#!/bin/bash
+# A shell, or one command, in a private network that nobody else can see:  net-shell [COMMAND...]
+#
+# Linux is 10.7.0.1 in there, and behind the virtual card `cloud0` is place for us, as 10.7.0.2. No root is needed, and
+# everything is gone when the last program in it ends.
+setup='ip tuntap add cloud0 mode tap && ip addr add 10.7.0.1/24 dev cloud0 && ip link set cloud0 up && ip link set lo up || exit 1'
+[ $# = 0 ] && set -- "${SHELL:-bash}"
+if [ -n "${NET_SUDO:-}" ]; then # for machines that don't allow this to normal users
+    exec sudo --preserve-env unshare -n sh -c "$setup; exec \"\$@\"" net-shell "$@"
+fi
+exec unshare -Urn sh -c "$setup; exec \"\$@\"" net-shell "$@"

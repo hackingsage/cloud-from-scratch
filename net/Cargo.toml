@@ -1,0 +1,11 @@
+[package]
+name = "net"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.100"
+license = "MIT"
+description = "A small TCP/IP stack behind a virtual network card, made for learning"
+
+[dependencies]
+libc = "0.2"
+runtime = { path = "../runtime" }
