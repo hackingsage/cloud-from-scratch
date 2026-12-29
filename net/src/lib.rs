@@ -5,4 +5,6 @@
 #[allow(unsafe_code)]
 pub mod card;
 pub mod host;
+pub mod seq;
+pub mod simple;
 pub mod wire;

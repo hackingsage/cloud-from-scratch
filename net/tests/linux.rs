@@ -59,3 +59,62 @@ fn ping_from_linux() {
         })
     });
 }
+
+// ---- The simple TCP ----
+
+/// Answers each HTTP question with this content, one segment at a time.
+fn with_simple_server(content: Vec<u8>, f: impl FnOnce()) {
+    std::thread::spawn(move || {
+        let card = Card::open("cloud0").unwrap();
+        net::simple::serve(&card, Ipv4Addr::new(10, 7, 0, 2), 80, |question| {
+            question.ends_with(b"\r\n\r\n").then(|| {
+                let head = format!(
+                    "HTTP/1.1 200 OK\r\nConnection: close\r\nContent-Length: {}\r\n\r\n",
+                    content.len()
+                );
+                [head.as_bytes(), &content].concat()
+            })
+        })
+        .unwrap();
+    });
+    f();
+}
+
+/// Loses, delays or reorders in both directions, with the words of `tc netem`.
+fn bad_network(how: &str) {
+    ok(&format!(
+        "tc qdisc add dev cloud0 root netem {how} &&
+         ip link add ifb0 type ifb && ip link set ifb0 up && tc qdisc add dev cloud0 handle ffff: ingress &&
+         tc filter add dev cloud0 parent ffff: protocol all u32 match u32 0 0 action mirred egress redirect dev ifb0 &&
+         tc qdisc add dev ifb0 root netem {how}"
+    ));
+}
+
+fn curl_gets(url: &str, expected: &[u8]) {
+    let out = common::sh(&format!("curl -sS --max-time 60 {url}"));
+    assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
+    assert!(out.stdout == expected, "{} bytes instead of {}", out.stdout.len(), expected.len());
+}
+
+#[test]
+fn curl_from_the_simple_one() {
+    in_network("curl_from_the_simple_one", 60, || {
+        let content = common::Dice::new(5).bytes(1 << 20);
+        with_simple_server(content.clone(), || {
+            curl_gets("http://10.7.0.2/", &content);
+            curl_gets("http://10.7.0.2/", &content);
+            ok("ping -c 1 -W 5 10.7.0.2");
+        })
+    });
+}
+
+#[test]
+fn curl_from_the_simple_one_badly() {
+    in_network("curl_from_the_simple_one_badly", 120, || {
+        let content = common::Dice::new(5).bytes(200_000);
+        with_simple_server(content.clone(), || {
+            bad_network("loss 5% delay 2ms");
+            curl_gets("http://10.7.0.2/", &content);
+        })
+    });
+}
