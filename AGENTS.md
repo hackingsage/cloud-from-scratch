@@ -32,6 +32,8 @@ cd runtime && cargo test && cargo fmt --check && cargo clippy --all-targets   # 
 cd runtime && RUSTFLAGS="--cfg every_order" cargo test --release --lib every_order    # after changes in task, queue, idle or channel
 bash runtime/tests/real.sh HYPER_SERVER LIBALLOC DEBUG                        # three programs that must be built first, see its head; 2 minutes
 bash runtime/tests/plant.sh ~/cloud-build/runtime-plant                       # after changes in runtime/; some 20 minutes
+cd net && cargo test --release && cargo fmt --check && cargo clippy --all-targets   # a minute; needs curl, ping, tc and tcpdump, and no root
+bash net/tests/plant.sh ~/cloud-build/net-plant                               # after changes in net/; some 15 minutes
 gcc -std=gnu11 -Wall -o /tmp/c book/code/just_enough.c && /tmp/c
 python3 book/check_links.py && mdbook build book
 ```
@@ -66,6 +68,14 @@ python3 book/check_links.py && mdbook build book
 - **Whoever is woken for one free place and is dropped must pass the wakeup on** (`Send::drop` in `channel.rs`).
 - **Wakers are never dropped or called under a lock.** That may run somebody's code.
 - **Tests of the runtime that could hang run inside of `within`**, those that look at the whole process inside of `alone`.
+- **In `net/`, sequence numbers are only compared through `Seq`.** It has no `<` on purpose.
+- **Nothing in `net/src/wire/` indexes into bytes from outside.** `Reader` gives `None` instead.
+- **A connection never looks at a clock and never does I/O.** Everything that needs the time gets `now`. `tests/common/world.rs` depends on it.
+- **A window that was promised is never taken back** (`edge`), and the first missing piece is never refused, however full the inbox is.
+- **Whoever waits for space must ask for it now and then.** The message "I have space again" can get lost.
+- **A closed connection still has unread data.** Only the program may throw it away.
+- **Reading is no news** (`Host::with`). Otherwise, a waiting reader wakes itself forever.
+- **Tests that need a network run inside of `in_network`**, each in one of its own. `NET_SUDO=1` for machines that don't allow that to normal users.
 - **`functions_at` differs from GDB on purpose** in 3.6% of the addresses in mimalloc. Its comment says why.
 - **Fedora's mimalloc package doesn't replace `malloc`.** `bench/run.py` stops if an allocator isn't really in use. Keep that check.
 

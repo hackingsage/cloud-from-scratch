@@ -68,6 +68,7 @@ pub struct World<S> {
     /// The programs look again after this time, even if nothing happens.
     pub every: Option<Duration>,
     /// Loses exactly these: which side sends, and what
+    #[allow(clippy::type_complexity)]
     pub drop_if: Option<Box<dyn FnMut(usize, &[u8]) -> bool>>,
     line_free: [Instant; 2],
     flying: BTreeMap<(Instant, u64), (usize, Vec<u8>)>,
@@ -143,6 +144,7 @@ impl<S: Side> World<S> {
         self.flying.insert((arrives, self.count), (to, bytes));
     }
 
+    // ANCHOR: run
     /// Goes on until `step` says that it's done. It's called whenever something may have changed.
     #[track_caller]
     pub fn run(&mut self, limit: Duration, mut step: impl FnMut(&mut World<S>) -> bool) {
@@ -170,6 +172,7 @@ impl<S: Side> World<S> {
             self.go_to(next);
         }
     }
+    // ANCHOR_END: run
 
     fn next_event(&self) -> Option<Instant> {
         let arrival = self.flying.keys().next().map(|(at, _)| *at);

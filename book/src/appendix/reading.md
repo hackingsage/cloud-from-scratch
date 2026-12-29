@@ -24,6 +24,14 @@ Short, on purpose. Each of these is worth your evening.
 - Dan Kegel: [*The C10K problem*](http://www.kegel.com/c10k.html) (from 1999 on). How it all began, with 10,000 connections.
 - `man 7 epoll`, above all the questions and answers at the end.
 
+## TCP/IP
+
+- [RFC 9293](https://www.rfc-editor.org/rfc/rfc9293): TCP, the standard, rewritten in 2022. Chapter 3.10 says for each state what to do with each segment. That's what we followed.
+- W. Richard Stevens, Kevin Fall: *TCP/IP Illustrated, Volume 1*. Every idea, shown with recorded packets.
+- Van Jacobson: *Congestion Avoidance and Control* (1988). How the internet was saved from itself, in 25 pages.
+- John Nagle's own comments on [the 40 millisecond problem](https://news.ycombinator.com/item?id=10608356), thirty years later.
+- `tcpdump -n -S`, on your own machine, while you load a web page. The best book of all.
+
 ## Dividing without dividing
 
 - Daniel Lemire, Owen Kaser, Nathan Kurz: *Faster Remainder by Direct Computation* (2019).

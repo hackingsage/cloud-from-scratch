@@ -75,11 +75,11 @@ impl<'a> Reader<'a> {
 pub fn checksum(parts: &[&[u8]]) -> u16 {
     let mut sum = 0u64;
     for part in parts {
-        let mut pairs = part.chunks_exact(2);
-        for pair in &mut pairs {
-            sum += u16::from_be_bytes([pair[0], pair[1]]) as u64;
+        let (pairs, rest) = part.as_chunks::<2>();
+        for pair in pairs {
+            sum += u16::from_be_bytes(*pair) as u64;
         }
-        if let [last] = pairs.remainder() {
+        if let [last] = rest {
             sum += (*last as u64) << 8;
         }
     }

@@ -44,7 +44,8 @@ fn main() {
             }
             if answer.download.is_none() && socket.can_recv() {
                 let missing = QUESTION - answer.question.len();
-                let part = socket.recv(|b| (b.len().min(missing), b[..b.len().min(missing)].to_vec())).unwrap();
+                let part =
+                    socket.recv(|b| (b.len().min(missing), b[..b.len().min(missing)].to_vec())).unwrap();
                 answer.question.extend(part);
                 if answer.question.len() == QUESTION {
                     match wanted(&answer.question) {

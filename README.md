@@ -14,7 +14,7 @@ It's the systems companion of [Inference From Scratch](https://github.com/hackin
 | 1 | Memory allocator | [`alloc/`](alloc/) | C | virtual memory, threads, atomics | **built** |
 | 2 | Debugger | [`debug/`](debug/) | Rust | processes, signals, machine code | **built** |
 | 3 | Async runtime | [`runtime/`](runtime/) | Rust | `epoll`, wakeups, scheduling | **built** |
-| 4 | TCP/IP stack | `net/` | Rust | packets, retransmission, congestion | planned |
+| 4 | TCP/IP stack | [`net/`](net/) | Rust | packets, retransmission, congestion | **built** |
 | 5 | Storage engine | `store/` | Rust | B+trees, crash safety, transactions | planned |
 | 6 | Container runtime | `box/` | Go | namespaces, cgroups, images | planned |
 | 7 | eBPF tracer | `trace/` | C + Go | watching the live kernel | planned |
@@ -144,6 +144,30 @@ cargo run --release --example hyper_server -- /tmp    # then: curl http://127.0.
 
 It needs Linux on x86-64 and Rust 1.100. [How it was measured](https://hackingsage.github.io/cloud-from-scratch/runtime/real-programs.html), and
 [all numbers](book/data/runtime-bench.txt), measured in a Fedora VM on a Core Ultra 9 185H. For real work, take Tokio.
+
+## Project 4: the TCP/IP stack
+
+`net` speaks Ethernet, IP and TCP by itself, behind a virtual network card. `ping` and `curl` talk to it, and Linux doesn't notice.
+
+```bash
+cd net
+./net-shell                                              # a private network. No root needed, nothing outside is touched
+cargo run --release --example hyper_on_net &
+ping -c 1 10.7.0.2
+curl http://10.7.0.2/
+```
+
+| | |
+|---|---|
+| Against Linux's own TCP | 100 MB with every byte right, 100 downloads at once, and all of it again with lost, doubled, damaged and reordered packets |
+| The whole stack | `hyper` on this TCP, on the runtime from project 3 |
+| A million bad networks | two random programs on a random network, 17,175 simulated hours in two minutes. Every byte arrived once and in order |
+| Next to smoltcp | behind the same card, 626 against 460 MiB per second, and with 1% loss 12.5 against 0.65. Opening a connection takes 2.5 times as long |
+| Next to Linux | Linux is 3 to 12 times as fast without loss, and with 1% loss up to 30 times. [Why](https://hackingsage.github.io/cloud-from-scratch/net/server.html) |
+| Tests | two connections in memory with a clock of their own, 21 tests with Linux on the other side, and 23 planted mistakes, each caught by the test that's meant for it |
+
+It has no IPv6, no SACK and no timestamps. It needs Linux on x86-64, Rust 1.100, and for the tests `curl`, `ping`, `tc` and `tcpdump`.
+[All numbers](book/data/net-bench.txt), measured in a Fedora VM on a Core Ultra 9 185H. For real work, take your kernel's TCP, or smoltcp on small devices.
 
 ## License
 

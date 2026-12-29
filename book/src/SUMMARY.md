@@ -42,6 +42,17 @@
 - [Real Programs](runtime/real-programs.md)
 - [The Real One: Tokio](runtime/the-real-one.md)
 
+# Part IV: The TCP/IP Stack (Rust)
+
+- [What's on the Wire](net/wire.md)
+- [Packets That Lie](net/packets.md)
+- [Three Packets to Say Hello](net/hello.md)
+- [A Stream Out of Pieces](net/stream.md)
+- [When Nothing Comes Back](net/loss.md)
+- [Not Too Much](net/pace.md)
+- [A Real Server](net/server.md)
+- [The Real One: smoltcp](net/the-real-one.md)
+
 # Appendix
 
 - [Glossary](appendix/glossary.md)

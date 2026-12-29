@@ -158,7 +158,7 @@ fn with_options(options: &[u8]) -> Option<Options> {
     let segment = Segment { syn: true, ..Segment::empty(1, 2, Seq(3)) };
     segment.write(OUR_IP, THEIR_IP, &mut bytes);
     bytes.extend(options);
-    bytes[12] = ((20 + options.len()) / 4 << 4) as u8;
+    bytes[12] = (((20 + options.len()) / 4) << 4) as u8;
     bytes[16..18].fill(0);
     let length = (bytes.len() as u16).to_be_bytes();
     let sum = checksum(&[&OUR_IP.octets(), &THEIR_IP.octets(), &[0, 6], &length, &bytes]);

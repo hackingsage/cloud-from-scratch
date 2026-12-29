@@ -1,0 +1,234 @@
+# 2026-12-29 12:56, Intel(R) Core(TM) Ultra 9 185H, 8 virtual processors, Linux 7.3.6-200.fc44.x86_64, in a VM
+# 5 rounds; load before: 0.58. Loss is in each direction, delay is there and back
+# round what server loss_% delay_ms: MiB per second, or median and slowest 1% in microseconds
+1 download linux,_offloads 5 20: 0.323
+1 download simple 1 20: 0.060
+1 connect linux,_offloads 0 0: 160.400 417.800
+1 question ours 0 0: 46.300 124.400
+1 connect linux 0 0: 153.000 376.100
+1 download ours 5 20: 0.284
+1 download smoltcp 5 0: 0.023
+1 download simple 1 0: 0.227
+1 download linux,_offloads 5 0: 6.458
+1 download ours 0 0: 660.528
+1 download linux,_offloads 0 20: 176.953
+1 connect ours 0 0: 189.900 564.500
+1 download linux 0 20: 74.653
+1 download simple 5 0: 0.059
+1 download smoltcp 5 20: 0.023
+1 download linux 5 20: 0.431
+1 download linux 1 20: 0.855
+1 download linux,_offloads 1 20: 9.815
+1 question smoltcp 0 0: 33.500 111.300
+1 download simple 0 0: 27.003
+1 download smoltcp 0 0: 454.183
+1 download smoltcp 0 20: 11.836
+1 download linux 0 0: 1672.765
+1 download smoltcp 1 0: 0.109
+1 download ours 0 20: 12.045
+1 question linux,_offloads 0 0: 32.100 93.700
+1 download simple 0 20: 0.068
+1 download linux 5 0: 7.277
+1 download ours 1 20: 0.687
+1 download ours 5 0: 0.379
+1 download linux,_offloads 0 0: 7273.049
+1 download smoltcp 1 20: 0.160
+1 connect smoltcp 0 0: 75.200 228.600
+1 download simple 5 20: 0.027
+1 question linux 0 0: 33.200 122.200
+1 download linux 1 0: 381.832
+1 download ours 1 0: 12.477
+1 download linux,_offloads 1 0: 309.599
+2 download linux 1 20: 1.958
+2 question linux,_offloads 0 0: 32.000 99.000
+2 download ours 1 20: 0.966
+2 download ours 0 0: 619.260
+2 download simple 0 20: 0.068
+2 download simple 0 0: 24.512
+2 download simple 5 20: 0.030
+2 download linux 0 20: 64.282
+2 download smoltcp 0 0: 437.527
+2 download smoltcp 1 0: 0.683
+2 download ours 1 0: 9.728
+2 download ours 5 0: 0.801
+2 download linux,_offloads 5 20: 0.435
+2 connect smoltcp 0 0: 71.000 245.900
+2 download linux 0 0: 1614.443
+2 download simple 5 0: 0.054
+2 download linux,_offloads 1 20: 6.399
+2 download linux,_offloads 5 0: 8.721
+2 download simple 1 20: 0.062
+2 download smoltcp 0 20: 11.802
+2 download simple 1 0: 0.276
+2 download linux,_offloads 1 0: 236.353
+2 download linux 5 0: 5.766
+2 download ours 5 20: 0.176
+2 download linux,_offloads 0 0: 7680.236
+2 question ours 0 0: 48.100 128.100
+2 question linux 0 0: 32.600 112.000
+2 download linux 5 20: 0.505
+2 download smoltcp 1 20: 0.295
+2 connect ours 0 0: 183.300 515.700
+2 download linux,_offloads 0 20: 181.488
+2 connect linux 0 0: 160.200 373.400
+2 download smoltcp 5 20: 0.036
+2 download smoltcp 5 0: 0.038
+2 download ours 0 20: 12.013
+2 question smoltcp 0 0: 33.500 92.000
+2 download linux 1 0: 366.418
+2 connect linux,_offloads 0 0: 168.600 472.900
+3 download smoltcp 1 20: 0.180
+3 connect linux 0 0: 157.900 415.300
+3 download linux,_offloads 1 20: 2.729
+3 download simple 5 20: 0.030
+3 download linux,_offloads 5 0: 6.869
+3 download smoltcp 0 20: 11.725
+3 question smoltcp 0 0: 33.400 107.400
+3 download ours 1 0: 13.652
+3 download smoltcp 0 0: 477.318
+3 download linux 1 20: 5.632
+3 download simple 1 0: 0.268
+3 download linux 5 0: 18.568
+3 download linux,_offloads 5 20: 0.299
+3 download smoltcp 5 0: 0.030
+3 question linux,_offloads 0 0: 31.400 96.700
+3 download linux,_offloads 1 0: 231.839
+3 download ours 0 0: 635.316
+3 download linux 1 0: 299.585
+3 download linux 5 20: 0.382
+3 download ours 5 20: 0.213
+3 download linux 0 20: 71.809
+3 connect ours 0 0: 176.400 411.900
+3 download simple 1 20: 0.054
+3 download linux,_offloads 0 20: 130.627
+3 question linux 0 0: 32.100 107.300
+3 download simple 5 0: 0.081
+3 download ours 1 20: 0.852
+3 download simple 0 0: 26.494
+3 download smoltcp 5 20: 0.035
+3 connect linux,_offloads 0 0: 164.300 485.800
+3 download linux,_offloads 0 0: 7660.352
+3 question ours 0 0: 47.500 173.500
+3 download simple 0 20: 0.068
+3 download smoltcp 1 0: 0.515
+3 connect smoltcp 0 0: 71.900 220.500
+3 download linux 0 0: 1696.836
+3 download ours 0 20: 12.023
+3 download ours 5 0: 0.389
+4 download linux 5 20: 0.435
+4 download simple 5 0: 0.061
+4 question ours 0 0: 47.100 116.700
+4 connect smoltcp 0 0: 74.700 201.700
+4 download linux,_offloads 0 20: 182.064
+4 download linux 1 20: 2.064
+4 download smoltcp 5 20: 0.002
+4 download ours 5 20: 0.313
+4 connect linux 0 0: 185.200 790.600
+4 download linux 5 0: 10.107
+4 download simple 1 20: 0.054
+4 question linux 0 0: 32.800 89.300
+4 download linux,_offloads 1 20: 10.549
+4 download simple 0 20: 0.068
+4 download linux 0 20: 72.935
+4 download smoltcp 1 20: 0.103
+4 download smoltcp 0 0: 469.376
+4 download linux 0 0: 1665.841
+4 download smoltcp 5 0: 0.039
+4 question linux,_offloads 0 0: 32.800 114.600
+4 connect ours 0 0: 190.500 501.400
+4 download linux,_offloads 1 0: 205.827
+4 download linux,_offloads 5 0: 9.871
+4 download simple 5 20: 0.037
+4 question smoltcp 0 0: 32.900 118.900
+4 download linux,_offloads 5 20: 0.449
+4 download smoltcp 1 0: 0.716
+4 download linux,_offloads 0 0: 6429.429
+4 download ours 0 20: 11.901
+4 download ours 0 0: 622.337
+4 download ours 1 20: 0.679
+4 download smoltcp 0 20: 11.783
+4 connect linux,_offloads 0 0: 185.100 438.500
+4 download ours 1 0: 14.311
+4 download linux 1 0: 379.992
+4 download simple 1 0: 0.311
+4 download ours 5 0: 0.459
+4 download simple 0 0: 4.808
+5 download ours 0 20: 11.790
+5 download linux,_offloads 0 20: 180.051
+5 download linux,_offloads 5 20: 0.327
+5 download simple 5 20: 0.026
+5 download linux,_offloads 5 0: 9.128
+5 download linux,_offloads 1 20: 7.862
+5 download smoltcp 5 20: 0.025
+5 download simple 0 0: 25.592
+5 question smoltcp 0 0: 33.500 131.500
+5 download ours 5 20: 0.192
+5 download smoltcp 1 0: 0.649
+5 connect ours 0 0: 186.000 484.600
+5 download linux,_offloads 1 0: 261.900
+5 download ours 1 0: 11.088
+5 download linux 5 0: 6.338
+5 download smoltcp 5 0: 0.030
+5 download ours 1 20: 0.916
+5 download ours 0 0: 625.951
+5 download simple 0 20: 0.068
+5 download linux 0 0: 1474.524
+5 connect linux 0 0: 181.300 750.800
+5 download simple 5 0: 0.067
+5 download simple 1 20: 0.064
+5 question linux 0 0: 35.400 233.500
+5 download smoltcp 1 20: 0.205
+5 connect linux,_offloads 0 0: 191.900 621.500
+5 download linux 1 0: 336.452
+5 connect smoltcp 0 0: 76.700 281.600
+5 download linux 5 20: 0.335
+5 download linux 1 20: 12.910
+5 download simple 1 0: 0.369
+5 download smoltcp 0 0: 459.905
+5 question linux,_offloads 0 0: 32.100 96.700
+5 question ours 0 0: 46.900 112.400
+5 download smoltcp 0 20: 11.820
+5 download linux,_offloads 0 0: 7376.051
+5 download linux 0 20: 90.854
+5 download ours 5 0: 0.448
+
+# medians (lowest to highest). Downloads in MiB per second
+ 0% loss,  0 ms  ours                625.95 (619.26 to 660.53)
+ 0% loss,  0 ms  smoltcp             459.90 (437.53 to 477.32)
+ 0% loss,  0 ms  simple               25.59 (4.81 to 27.00)
+ 0% loss,  0 ms  linux              1665.84 (1474.52 to 1696.84)
+ 0% loss,  0 ms  linux, offloads    7376.05 (6429.43 to 7680.24)
+ 1% loss,  0 ms  ours                 12.48 (9.73 to 14.31)
+ 1% loss,  0 ms  smoltcp               0.65 (0.11 to 0.72)
+ 1% loss,  0 ms  simple                0.28 (0.23 to 0.37)
+ 1% loss,  0 ms  linux               366.42 (299.58 to 381.83)
+ 1% loss,  0 ms  linux, offloads     236.35 (205.83 to 309.60)
+ 5% loss,  0 ms  ours                  0.45 (0.38 to 0.80)
+ 5% loss,  0 ms  smoltcp               0.03 (0.02 to 0.04)
+ 5% loss,  0 ms  simple                0.06 (0.05 to 0.08)
+ 5% loss,  0 ms  linux                 7.28 (5.77 to 18.57)
+ 5% loss,  0 ms  linux, offloads       8.72 (6.46 to 9.87)
+ 0% loss, 20 ms  ours                 12.01 (11.79 to 12.04)
+ 0% loss, 20 ms  smoltcp              11.80 (11.72 to 11.84)
+ 0% loss, 20 ms  simple                0.07 (0.07 to 0.07)
+ 0% loss, 20 ms  linux                72.94 (64.28 to 90.85)
+ 0% loss, 20 ms  linux, offloads     180.05 (130.63 to 182.06)
+ 1% loss, 20 ms  ours                  0.85 (0.68 to 0.97)
+ 1% loss, 20 ms  smoltcp               0.18 (0.10 to 0.29)
+ 1% loss, 20 ms  simple                0.06 (0.05 to 0.06)
+ 1% loss, 20 ms  linux                 2.06 (0.85 to 12.91)
+ 1% loss, 20 ms  linux, offloads       7.86 (2.73 to 10.55)
+ 5% loss, 20 ms  ours                  0.21 (0.18 to 0.31)
+ 5% loss, 20 ms  smoltcp               0.03 (0.00 to 0.04)
+ 5% loss, 20 ms  simple                0.03 (0.03 to 0.04)
+ 5% loss, 20 ms  linux                 0.43 (0.34 to 0.51)
+ 5% loss, 20 ms  linux, offloads       0.33 (0.30 to 0.45)
+# microseconds: median, and slowest 1%
+question  ours                 47.1    124.4 (median from 46.3 to 48.1)
+question  smoltcp              33.5    111.3 (median from 32.9 to 33.5)
+question  linux                32.8    112.0 (median from 32.1 to 35.4)
+question  linux, offloads      32.1     96.7 (median from 31.4 to 32.8)
+connect   ours                186.0    501.4 (median from 176.4 to 190.5)
+connect   smoltcp              74.7    228.6 (median from 71.0 to 76.7)
+connect   linux               160.2    415.3 (median from 153.0 to 185.2)
+connect   linux, offloads     168.6    472.9 (median from 160.4 to 191.9)

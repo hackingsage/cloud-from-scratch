@@ -109,7 +109,7 @@ impl<'a> Segment<'a> {
         out.extend(self.seq.0.to_be_bytes());
         out.extend(self.ack.map_or(0, |a| a.0).to_be_bytes());
         let options = self.options.length();
-        out.extend([((HEADER + options) / 4 << 4) as u8, flags]);
+        out.extend([(((HEADER + options) / 4) << 4) as u8, flags]);
         out.extend(self.window.to_be_bytes());
         out.extend([0; 4]); // the checksum comes later, and nothing is urgent
         self.options.write(out);

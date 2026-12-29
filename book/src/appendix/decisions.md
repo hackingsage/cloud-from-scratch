@@ -4,6 +4,11 @@ What we decided, what else was possible, and why. Newest first.
 
 | Decision | Instead of | Why |
 |---|---|---|
+| A TCP without I/O and without a clock | reading the card and the time inside of it | a million bad networks in two minutes, and each failure can be repeated |
+| `Seq` has no `<` | one that compares by distance, as in smoltcp | nobody can use the wrong one by accident |
+| No SACK and no timestamps | what every large system has | half of the code would be about them. The price shows with losses, and the book measures it |
+| A private network with `unshare` | a card that root sets up | nothing to install, nothing can break, and all tests run next to each other |
+| From Ethernet up | from IP up, or a library for the formats | one layer less that stays a mystery |
 | The reactor is always handed over | only if there's more work | a long task would make all timers late, by a whole second in our test. It costs nothing that we could measure |
 | A queue with claimed places | the classic Chase-Lev queue | that one reads a place before it knows whether it may, which Rust forbids for normal memory |
 | `Wake` for an `Arc` | a table of functions by hand | no `unsafe`, for the price of a second pointer |

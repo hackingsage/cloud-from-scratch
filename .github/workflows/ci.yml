@@ -56,6 +56,22 @@ jobs:
           mkdir -p ~/cloud-build
           bash runtime/tests/real.sh runtime/target/release/examples/hyper_server ~/cloud-build/alloc/liballoc.so debug/target/release/debug
 
+  net:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      NET_SUDO: 1 # Ubuntu doesn't let normal users make private networks
+    steps:
+      - uses: actions/checkout@v5
+      - run: |
+          sudo apt-get update
+          sudo apt-get install -y curl iproute2 iputils-ping tcpdump "linux-modules-extra-$(uname -r)"
+          sudo modprobe -a tun ifb sch_netem act_mirred cls_u32
+      - run: rustup toolchain install 1.100 --profile minimal --component rustfmt,clippy && rustup default 1.100
+      - run: cargo fmt --check && cargo clippy --all-targets -- -D warnings && cargo test --release
+        working-directory: net
+      - run: cargo build --release --manifest-path net/bench/Cargo.toml # only that it compiles
+
   book:
     runs-on: ubuntu-latest
     steps:
