@@ -1,0 +1,12 @@
+caught by: segments_there_and_back
+--- a/src/wire/tcp.rs
++++ b/src/wire/tcp.rs
+@@ -76,7 +76,7 @@
+         let (_checksum, _urgent) = (r.u16()?, r.u16()?);
+         let options = Options::parse(bytes.get(HEADER..header)?)?;
+         let data = bytes.get(header..)?;
+-        if checksum(&[&for_checksum(source, target, bytes.len()), bytes]) != 0 {
++        if false && checksum(&[&for_checksum(source, target, bytes.len()), bytes]) != 0 {
+             return None;
+         }
+         let is = |flag| flags & flag != 0;

@@ -438,3 +438,24 @@ fn tcpdump_has_no_complaints() {
         }
     });
 }
+
+#[test]
+fn answers_at_once() {
+    // If the task that owns the card isn't woken, the next timer sends the answer. Everything works, only slowly.
+    in_network("answers_at_once", 30, || {
+        with_hyper(|| {
+            let mut stream = TcpStream::connect("10.7.0.2:80").unwrap();
+            stream.set_nodelay(true).unwrap();
+            let mut times: Vec<_> = (0..101)
+                .map(|_| {
+                    let start = Instant::now();
+                    stream.write_all(b"GET / HTTP/1.1\r\nHost: x\r\n\r\n").unwrap();
+                    assert!(stream.read(&mut [0; 1000]).unwrap() > 0);
+                    start.elapsed()
+                })
+                .collect();
+            times.sort();
+            assert!(times[50] < 5 * MS, "half of the answers took more than {:?}", times[50]);
+        })
+    });
+}

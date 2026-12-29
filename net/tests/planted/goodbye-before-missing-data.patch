@@ -1,0 +1,12 @@
+caught by: the_end_in_every_way
+--- a/src/connection.rs
++++ b/src/connection.rs
+@@ -568,7 +568,7 @@
+         let more = self.inbox.arrived(offset, data);
+         self.repeat = if more == 0 { self.repeat + 1 } else { 0 };
+         self.expected = self.expected + more;
+-        if self.their_end == Some(self.expected) {
++        if self.their_end.is_some() && !self.ended {
+             self.expected = self.expected + 1;
+             self.ended = true;
+             self.confirm = Confirm::Now;

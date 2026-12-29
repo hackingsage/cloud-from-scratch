@@ -167,7 +167,7 @@ fn more_than_we_announced() {
         at += 1460;
     }
     let kept = read_all(&mut b).0.len();
-    assert!(kept <= 256 * 1024 && kept >= window, "{kept}");
+    assert_eq!(kept, window, "not one byte more than we've promised");
 }
 
 #[test]
@@ -237,6 +237,8 @@ fn one_byte_at_a_time() {
     assert!(got == data);
     let segments = world.sent.iter().filter(|(_, from, _)| *from == 0).count();
     assert!(segments < 600, "{segments} segments for 400,000 bytes");
+    let answers = world.sent.len() - segments;
+    assert!(answers < 600, "{answers} times it has said how much space there is");
 }
 
 #[test]

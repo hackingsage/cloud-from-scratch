@@ -1,0 +1,21 @@
+caught by: one_byte_at_a_time
+--- a/src/connection.rs
++++ b/src/connection.rs
+@@ -721,7 +721,7 @@
+     fn announce(&mut self) -> u16 {
+         let possible = self.expected + self.inbox.space();
+         let step = possible.since(self.edge);
+-        if step >= (self.mss.min(SPACE / 2)) as i32 {
++        if step > 0 {
+             self.edge = possible;
+         }
+         let window = self.edge.since(self.expected).max(0) as usize;
+@@ -735,7 +735,7 @@
+         }
+         let left = self.edge.since(self.expected).max(0) as usize;
+         let more = (self.expected + self.inbox.space()).since(self.edge).max(0) as usize;
+-        if left < self.mss && more >= self.mss || more >= SPACE / 2 {
++        if more > 0 {
+             self.confirm = Confirm::Now;
+         }
+     }

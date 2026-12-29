@@ -1,0 +1,12 @@
+caught by: no_space_and_a_lost_answer
+--- a/src/connection.rs
++++ b/src/connection.rs
+@@ -635,7 +635,7 @@
+             None => {
+                 // Is there something to send, and only no space for it? Then we ask, now and then.
+                 let waiting = self.next.before(self.outbox.end() + self.closing as usize);
+-                if waiting && self.unconfirmed() == 0 && self.window == 0 && self.may_send() {
++                if false && waiting && self.unconfirmed() == 0 && self.window == 0 && self.may_send() {
+                     self.timer.get_or_insert(now + self.timing.wait());
+                 }
+                 return None;

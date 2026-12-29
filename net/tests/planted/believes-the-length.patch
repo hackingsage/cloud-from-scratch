@@ -1,0 +1,12 @@
+caught by: length_lies
+--- a/src/wire/ipv4.rs
++++ b/src/wire/ipv4.rs
+@@ -33,7 +33,7 @@
+             return None;
+         }
+         // What's behind `length` is only there to fill up the frame.
+-        let bytes = bytes.get(..length)?;
++        let bytes = bytes.get(..length).unwrap_or(bytes);
+         if checksum(&[bytes.get(..header)?]) != 0 {
+             return None;
+         }

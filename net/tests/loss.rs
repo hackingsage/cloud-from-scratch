@@ -73,8 +73,9 @@ fn never_measures_what_was_sent_twice() {
 
 #[test]
 fn one_lost_segment_costs_no_timeout() {
-    for lost in [1, 5, 9] {
+    for (lost, batch) in [(1, false), (5, false), (9, false), (1, true), (5, true)] {
         let mut world = connected(20 * MS);
+        world.batch = batch;
         let mut count = 0;
         world.drop_if = Some(Box::new(move |from, bytes| {
             count += (from == 0 && !look(0, bytes).data.is_empty()) as usize;

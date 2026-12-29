@@ -1,0 +1,12 @@
+caught by: seq_runs_over
+--- a/src/seq.rs
++++ b/src/seq.rs
+@@ -12,7 +12,7 @@
+ 
+     /// There's no `<` on purpose: it would be wrong once in 4 GiB.
+     pub fn before(self, other: Seq) -> bool {
+-        self.since(other) < 0
++        self.0 < other.0
+     }
+ 
+     pub fn in_window(self, start: Seq, length: u32) -> bool {

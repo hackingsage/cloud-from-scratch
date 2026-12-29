@@ -4,6 +4,7 @@ mod world;
 
 use net::connection::{Connection, State::*};
 use net::seq::Seq;
+use net::wire::tcp::Segment;
 use std::time::{Duration, Instant};
 use world::{World, ends, look};
 
@@ -191,4 +192,32 @@ fn small_writes_travel_together() {
     let count =
         world.sent.iter().filter(|s| s.1 == 0 && s.0 >= from && !look(0, &s.2).data.is_empty()).count();
     assert!(count <= 4, "{count} segments for 2,000 bytes");
+}
+
+#[test]
+fn a_little_out_of_order() {
+    // One segment is overtaken by two others. That happens, and it's no loss: two equal confirmations mean nothing yet.
+    let mut world = connected(20 * MS);
+    busy(&mut world, 90 * MS, |_| {});
+    let mut space = vec![0; 100_000];
+    world.run(20 * S, |w| {
+        while w.sides[1].read(&mut space).unwrap().is_some() {}
+        w.sides[0].unconfirmed() == 0
+    });
+    world.wait(S / 2); // everything has arrived, also what they say about their space
+    let window = world.sent.iter().rev().find(|s| s.1 == 1).map(|s| look(1, &s.2).window).unwrap();
+    let (now, a) = (world.now, &mut world.sides[0]);
+    let ack = Seq(101) + a.sent_so_far();
+    a.write(&[1; 10 * MSS]).unwrap();
+    while a.next_segment(now).is_some() {}
+    let before = a.congestion_window();
+    let same = Segment { ack: Some(ack), window, ..Segment::empty(1002, 1001, Seq(201)) };
+    for equal in 1..=3 {
+        a.arrived(now, &same);
+        let again = a.next_segment(now).map(|s| s.seq);
+        assert_eq!(
+            (again, a.congestion_window() == before),
+            if equal < 3 { (None, true) } else { (Some(ack), false) }
+        );
+    }
 }

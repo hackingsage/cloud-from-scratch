@@ -318,6 +318,11 @@ impl Connection {
         self.sent.since(self.confirmed).max(0) as usize
     }
 
+    /// Counts everything since the hello, but each byte once.
+    pub fn sent_so_far(&self) -> usize {
+        self.sent.0.wrapping_sub(self.first.0).saturating_sub(1) as usize
+    }
+
     pub fn congestion_window(&self) -> usize {
         self.congestion.window()
     }

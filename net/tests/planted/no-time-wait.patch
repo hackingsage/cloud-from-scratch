@@ -1,0 +1,12 @@
+caught by: every_state_is_reached
+--- a/src/connection.rs
++++ b/src/connection.rs
+@@ -592,7 +592,7 @@
+     fn wait_for_late_ones(&mut self, now: Instant) {
+         self.state = TimeWait;
+         self.timer = None;
+-        self.until = Some(now + LINGER);
++        self.until = Some(now);
+     }
+ 
+     // ==== What do we want to send? ====

@@ -1,0 +1,21 @@
+caught by: never_measures_what_was_sent_twice
+--- a/src/connection.rs
++++ b/src/connection.rs
+@@ -617,7 +617,7 @@
+                 let end = seq + count + fin as usize;
+                 let again = seq.before(self.sent);
+                 if again {
+-                    self.measuring = None; // nobody will know which of the two was confirmed
++                    // nobody will know which of the two was confirmed
+                 } else if self.measuring.is_none() {
+                     self.measuring = Some((end, now));
+                 }
+@@ -776,7 +776,7 @@
+         // Begin again with the first byte that isn't confirmed. Everything behind it may be lost, too.
+         self.next = self.confirmed;
+         (self.recovering, self.recovered_until, self.equal) = (None, self.sent, 0);
+-        (self.send_again, self.measuring) = (false, None);
++        self.send_again = false;
+         self.timing.expired();
+     }
+     // ANCHOR_END: clock

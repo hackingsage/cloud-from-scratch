@@ -1,0 +1,12 @@
+caught by: halves_after_a_loss
+--- a/src/congestion.rs
++++ b/src/congestion.rs
+@@ -37,7 +37,7 @@
+ 
+     /// One segment is missing, but others have arrived. So the network still works, but it's full.
+     pub fn lost_one(&mut self, under_way: usize) {
+-        self.slow_until = (under_way / 2).max(2 * self.mss);
++        self.slow_until = under_way.max(2 * self.mss);
+         self.collected = 0;
+         // Three have left the network: they've caused the three equal confirmations.
+         self.window = self.slow_until + 3 * self.mss;

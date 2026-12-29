@@ -1,0 +1,13 @@
+caught by: dropped_after_write
+--- a/src/connection.rs
++++ b/src/connection.rs
+@@ -305,8 +305,7 @@
+         if !self.inbox.is_empty() || self.state == SynSent {
+             return self.abort();
+         }
+-        self.deserted = true;
+-        self.close();
++        self.abort();
+     }
+ 
+     pub fn set_nodelay(&mut self, on: bool) {

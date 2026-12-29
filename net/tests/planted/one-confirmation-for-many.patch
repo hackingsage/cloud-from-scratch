@@ -1,0 +1,12 @@
+caught by: one_lost_segment_costs_no_timeout
+--- a/src/connection.rs
++++ b/src/connection.rs
+@@ -566,7 +566,7 @@
+         }
+         let had_gaps = self.inbox.has_gaps();
+         let more = self.inbox.arrived(offset, data);
+-        self.repeat = if more == 0 { self.repeat + 1 } else { 0 };
++        self.repeat = 0;
+         self.expected = self.expected + more;
+         if self.their_end == Some(self.expected) {
+             self.expected = self.expected + 1;

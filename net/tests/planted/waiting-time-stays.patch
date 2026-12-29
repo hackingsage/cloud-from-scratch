@@ -1,0 +1,12 @@
+caught by: doubles_and_gives_up
+--- a/src/timing.rs
++++ b/src/timing.rs
+@@ -47,7 +47,7 @@
+ 
+     /// Nothing came in time. Next time we wait twice as long: perhaps there are just too many packets on the way.
+     pub fn expired(&mut self) {
+-        self.expired = self.expired.saturating_add(1);
++        self.expired = 0;
+     }
+ 
+     /// Something new was confirmed.

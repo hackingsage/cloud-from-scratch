@@ -1,0 +1,12 @@
+caught by: a_little_out_of_order
+--- a/src/connection.rs
++++ b/src/connection.rs
+@@ -472,7 +472,7 @@
+             self.equal += 1;
+             if self.recovering.is_some() {
+                 self.congestion.another_arrived();
+-            } else if self.equal == 3 && !self.confirmed.before(self.recovered_until) {
++            } else if self.equal == 2 && !self.confirmed.before(self.recovered_until) {
+                 self.congestion.lost_one(self.unconfirmed());
+                 self.recovering = Some(self.sent);
+                 self.recovered_until = self.sent;

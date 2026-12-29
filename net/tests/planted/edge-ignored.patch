@@ -1,0 +1,12 @@
+caught by: more_than_we_announced
+--- a/src/connection.rs
++++ b/src/connection.rs
+@@ -559,7 +559,7 @@
+         let offset = offset.max(0) as usize;
+         let mut data = &segment.data[known..];
+         let room = (self.edge.since(self.expected).max(0) as usize).saturating_sub(offset);
+-        if data.len() > room {
++        if false && data.len() > room {
+             data = &data[..room];
+         } else if segment.fin {
+             self.their_end = Some(segment.seq + segment.data.len());

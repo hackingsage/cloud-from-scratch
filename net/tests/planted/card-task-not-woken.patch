@@ -1,0 +1,12 @@
+caught by: answers_at_once
+--- a/src/stack.rs
++++ b/src/stack.rs
+@@ -60,7 +60,7 @@
+         }
+         drop(inner);
+         if let Some(task) = task {
+-            task.wake(); // never under the lock
++            drop(task); // never under the lock
+         }
+         result
+     }

@@ -1,0 +1,12 @@
+caught by: no_reset_for_a_reset
+--- a/src/host.rs
++++ b/src/host.rs
+@@ -427,7 +427,7 @@
+                     listener.half_open += 1;
+                 }
+             }
+-            _ if segment.rst => {} // never a reset for a reset, or two confused sides would go on forever
++            _ if segment.rst && segment.syn => {} // never a reset for a reset, or two confused sides would go on forever
+             _ => {
+                 let reset = Segment::empty(segment.to, segment.from, segment.ack.unwrap_or(Seq(0)));
+                 let ack = segment.ack.is_none().then(|| segment.seq + segment.length() as usize);

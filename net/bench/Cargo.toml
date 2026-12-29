@@ -1,0 +1,22 @@
+[package]
+name = "bench"
+version = "0.0.0"
+edition = "2024"
+publish = false
+
+[dependencies]
+net = { path = ".." }
+runtime = { path = "../../runtime" }
+smoltcp = { version = "0.14", default-features = false, features = [
+    "std",
+    "medium-ethernet",
+    "phy-tuntap_interface",
+    "proto-ipv4",
+    "socket-tcp",
+    "socket-tcp-reno",
+] }
+
+[profile.release]
+debug = "line-tables-only" # for perf
+
+[workspace]

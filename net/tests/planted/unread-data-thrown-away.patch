@@ -1,0 +1,12 @@
+caught by: a_slow_reader_loses_nothing
+--- a/src/connection.rs
++++ b/src/connection.rs
+@@ -337,7 +337,7 @@
+         self.outbox.clear();
+         (self.timer, self.until, self.confirm) = (None, None, Confirm::No);
+         // What has arrived stays, until the program has read it.
+-        if self.deserted {
++        if self.deserted || error.is_none() {
+             self.inbox.clear();
+         }
+     }

@@ -1,0 +1,12 @@
+caught by: forged_reset
+--- a/src/connection.rs
++++ b/src/connection.rs
+@@ -425,7 +425,7 @@
+         }
+         if segment.rst {
+             // Only with exactly the right number. Whoever guesses hits the window much more easily (RFC 5961).
+-            if segment.seq != self.expected {
++            if false && segment.seq != self.expected {
+                 return self.challenge(now);
+             }
+             let refused = self.state == SynReceived;

@@ -1,0 +1,12 @@
+caught by: flood_of_hellos
+--- a/src/host.rs
++++ b/src/host.rs
+@@ -418,7 +418,7 @@
+         let hello = segment.syn && segment.ack.is_none() && !segment.rst && !segment.fin;
+         match self.listeners.get(&segment.to) {
+             Some(listener) if hello => {
+-                if listener.half_open + listener.ready.len() >= MOST_WAITING || !self.make_space() {
++                if listener.ready.len() >= MOST_WAITING || !self.make_space() {
+                     return self.counts.no_space += 1; // no answer. They'll try again
+                 }
+                 let connection = Connection::accept(ends, self.first_number(now, &ends), segment, now);

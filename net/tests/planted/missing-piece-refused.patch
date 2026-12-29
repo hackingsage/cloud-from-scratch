@@ -1,0 +1,12 @@
+caught by: too_many_gaps
+--- a/src/buffers.rs
++++ b/src/buffers.rs
+@@ -104,7 +104,7 @@
+         while !data.is_empty() {
+             let touches = self.pieces.get(i).is_some_and(|(at, _)| *at <= start);
+             if !touches {
+-                if self.pieces.len() >= MOST_PIECES && start > 0 {
++                if self.pieces.len() >= MOST_PIECES {
+                     return; // it will be sent again. But never refuse what everything else is waiting for
+                 }
+                 self.pieces.insert(i, (start, Vec::new()));

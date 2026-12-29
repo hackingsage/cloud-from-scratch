@@ -1,0 +1,12 @@
+caught by: damaged_conversations
+--- a/src/host.rs
++++ b/src/host.rs
+@@ -249,7 +249,7 @@
+                 entry.place = Place::Nobody;
+                 entry.connection.abort();
+             }
+-            self.get_in_line(id); // the reset has to go out
++            self.settle(id);
+         }
+     }
+ 
