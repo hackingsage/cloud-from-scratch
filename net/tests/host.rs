@@ -388,6 +388,9 @@ fn news() {
     world.sides[0].with(a, |c| c.write(b"hello")).unwrap().unwrap();
     world.wait(S);
     assert_eq!(world.sides[1].news(), [Event::Connection(b)]);
+    // Looking isn't news. Otherwise, somebody who waits would wake himself forever.
+    world.sides[1].with(b, |c| c.read(&mut [0; 50])).unwrap().unwrap();
+    world.sides[1].with(b, |c| c.read(&mut [0; 50])).unwrap().unwrap();
     assert_eq!(world.sides[1].news(), []);
     world.sides[0].connect(world.now, SERVER).unwrap();
     world.wait(S);

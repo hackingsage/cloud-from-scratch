@@ -9,3 +9,6 @@ description = "A small TCP/IP stack behind a virtual network card, made for lear
 [dependencies]
 libc = "0.2"
 runtime = { path = "../runtime" }
+
+[dev-dependencies]
+hyper = { version = "1.13", features = ["http1", "server"] }

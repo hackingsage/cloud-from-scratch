@@ -232,6 +232,14 @@ impl Connection {
         self.state
     }
 
+    /// Is it worth to call `next_segment`? If it's `false`, only the clock or a new segment can change that.
+    pub(crate) fn wants_to_send(&self) -> bool {
+        self.reset.is_some()
+            || self.confirm == Confirm::Now
+            || self.next.before(self.outbox.end() + self.closing as usize)
+            || self.state == FinWait2 && self.deserted && self.until.is_none()
+    }
+
     /// A reset still has to go out.
     pub(crate) fn has_last_word(&self) -> bool {
         self.reset.is_some()
@@ -739,6 +747,9 @@ impl Connection {
     fn look_at_the_clock(&mut self, now: Instant) {
         if matches!(self.confirm, Confirm::Later(at) if at <= now) {
             self.confirm = Confirm::Now;
+        }
+        if self.state == FinWait2 && self.deserted {
+            self.until.get_or_insert(now + LINGER); // they may never say goodbye, and nobody listens any more
         }
         if self.until.is_some_and(|at| at <= now) {
             return self.end(None);

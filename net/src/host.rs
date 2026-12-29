@@ -205,6 +205,11 @@ impl Host {
     }
     // ANCHOR_END: frame_out
 
+    /// Is there a connection that hasn't said everything? Waiting for late segments doesn't count.
+    pub fn busy(&self) -> bool {
+        self.wants_to_send() || self.connections.values().any(|e| e.connection.state() != State::TimeWait)
+    }
+
     /// Ask again at this time, even if nothing has arrived.
     pub fn next_time(&self) -> Option<Instant> {
         self.times.first().map(|(at, _)| *at)
@@ -273,12 +278,25 @@ impl Host {
         Ok(self.add(connection, Place::Program))
     }
 
-    /// Does something with a connection. Afterwards, it may want to send.
+    /// Does something with a connection. That's not news: whoever does it knows about it already.
     pub fn with<R>(&mut self, id: Id, f: impl FnOnce(&mut Connection) -> R) -> Option<R> {
-        let result = f(&mut self.connections.get_mut(&id)?.connection);
+        let entry = self.connections.get_mut(&id)?;
+        let result = f(&mut entry.connection);
+        let told = std::mem::replace(&mut entry.told, true);
+        let send = entry.connection.wants_to_send();
         self.settle(id);
-        self.get_in_line(id);
+        if let Some(entry) = self.connections.get_mut(&id) {
+            entry.told = told;
+        }
+        if send {
+            self.get_in_line(id);
+        }
         Some(result)
+    }
+
+    /// Is there something for the card, or will there be after a look?
+    pub fn wants_to_send(&self) -> bool {
+        !self.out.is_empty() || !self.line.is_empty()
     }
 
     /// The program doesn't want it any more. What was written still arrives.

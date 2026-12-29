@@ -10,5 +10,8 @@ pub mod connection;
 pub mod host;
 pub mod seq;
 pub mod simple;
+mod stack;
 pub mod timing;
 pub mod wire;
+
+pub use stack::{Stack, TcpListener, TcpStream};

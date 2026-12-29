@@ -1,16 +1,23 @@
 //! Linux on the other side. Each test has a private network of its own.
 
 mod common;
+#[path = "../examples/hyper_on_net/io.rs"]
+mod io;
+#[path = "../examples/hyper_on_net/server.rs"]
+mod server;
 
 use common::{in_network, ok};
+use net::Stack;
 use net::card::Card;
 use net::host::{Config, Host};
 use net::wire::Mac;
-use std::net::Ipv4Addr;
+use runtime::{block_on, sleep, spawn, timeout, unblock};
+use std::io::{Read, Write};
+use std::net::{Ipv4Addr, SocketAddrV4, TcpListener, TcpStream};
 use std::os::fd::{AsFd, AsRawFd};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering::SeqCst};
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 /// Runs our side next to `f`, on a thread of its own and without the runtime.
 fn with_host(f: impl FnOnce()) {
@@ -116,5 +123,311 @@ fn curl_from_the_simple_one_badly() {
             bad_network("loss 5% delay 2ms");
             curl_gets("http://10.7.0.2/", &content);
         })
+    });
+}
+
+// ---- The real one, on the runtime ----
+
+const LINUX: Ipv4Addr = Ipv4Addr::new(10, 7, 0, 1);
+const S: Duration = Duration::from_secs(1);
+const MS: Duration = Duration::from_millis(1);
+
+fn stack() -> Stack {
+    Stack::open("cloud0", "10.7.0.2/24").unwrap()
+}
+
+/// `hyper` on our side, and `f` on a normal thread next to it.
+fn with_hyper(f: impl FnOnce() + Send + 'static) {
+    block_on(async {
+        let stack = stack();
+        spawn(server::serve(stack.listen(80).unwrap()));
+        done(unblock(f)).await;
+    });
+}
+
+/// Panics if that has panicked.
+async fn done<T>(work: runtime::JoinHandle<T>) -> T {
+    match work.await {
+        Ok(result) => result,
+        Err(runtime::JoinError::Panicked(why)) => std::panic::resume_unwind(why),
+        Err(e) => panic!("{e}"),
+    }
+}
+
+fn expected(count: u64) -> Vec<u8> {
+    (0..count).map(server::byte).collect()
+}
+
+#[test]
+fn curl_downloads() {
+    in_network("curl_downloads", 60, || {
+        with_hyper(|| {
+            curl_gets("http://10.7.0.2/", b"Hello from a TCP made by hand.\n");
+            curl_gets("http://10.7.0.2/bytes/100000000", &expected(100_000_000));
+            curl_gets(
+                "http://10.7.0.2/bytes/1 http://10.7.0.2/bytes/1",
+                &[expected(1), expected(1)].concat(),
+            );
+        })
+    });
+}
+
+#[test]
+fn we_download() {
+    in_network("we_download", 60, || {
+        block_on(async {
+            let listener = TcpListener::bind((LINUX, 0)).unwrap();
+            let port = listener.local_addr().unwrap().port();
+            let theirs = std::thread::spawn(move || {
+                let (mut stream, from) = listener.accept().unwrap();
+                assert_eq!(from.ip(), Ipv4Addr::new(10, 7, 0, 2));
+                let mut question = [0; 100];
+                let n = stream.read(&mut question).unwrap();
+                assert_eq!(&question[..n], b"please");
+                stream.write_all(&expected(50_000_000)).unwrap();
+            });
+            let stack = stack();
+            let stream = stack.connect(SocketAddrV4::new(LINUX, port)).await.unwrap();
+            stream.write_all(b"please").await.unwrap();
+            let (mut all, mut space) = (Vec::<u8>::new(), vec![0; 100_000]);
+            loop {
+                match stream.read(&mut space).await.unwrap() {
+                    0 => break,
+                    n => all.extend(&space[..n]),
+                }
+            }
+            assert!(all == expected(50_000_000), "{} bytes", all.len());
+            theirs.join().unwrap();
+            drop(stream);
+            stack.finish(5 * S).await;
+        })
+    });
+}
+
+#[test]
+fn hundred_curls() {
+    in_network("hundred_curls", 60, || {
+        with_hyper(|| {
+            std::fs::write("/tmp/net-expected", expected(300_000)).unwrap();
+            let sum = ok("sha256sum < /tmp/net-expected; rm /tmp/net-expected");
+            let command = "curl -sS --max-time 30 http://10.7.0.2/bytes/300000 | sha256sum";
+            let all = ok(&format!("seq 100 | xargs -P 100 -I{{}} sh -c '{command}'"));
+            assert_eq!(all, sum.repeat(100));
+        })
+    });
+}
+
+#[test]
+fn hangs_up_in_the_middle() {
+    in_network("hangs_up_in_the_middle", 60, || {
+        with_hyper(|| {
+            for _ in 0..20 {
+                ok("timeout -s KILL 0.05 curl -s http://10.7.0.2/bytes/10000000000 > /dev/null; true");
+            }
+            curl_gets("http://10.7.0.2/bytes/1000000", &expected(1_000_000));
+        })
+    });
+}
+
+#[test]
+fn never_reads() {
+    in_network("never_reads", 60, || {
+        with_hyper(|| {
+            let lazy: Vec<_> = (0..20)
+                .map(|_| {
+                    let mut stream = TcpStream::connect("10.7.0.2:80").unwrap();
+                    stream.write_all(b"GET /bytes/1000000000 HTTP/1.1\r\nHost: x\r\n\r\n").unwrap();
+                    stream
+                })
+                .collect();
+            std::thread::sleep(S);
+            curl_gets("http://10.7.0.2/bytes/3000000", &expected(3_000_000));
+            // And now one of them reads after all.
+            let mut last = lazy.into_iter().next_back().unwrap();
+            let mut space = vec![0; 20_000_000];
+            last.read_exact(&mut space).unwrap();
+            let begin = space.windows(4).position(|w| w == b"\r\n\r\n").unwrap() + 4;
+            assert!(space[begin..] == expected((space.len() - begin) as u64));
+        })
+    });
+}
+
+#[test]
+fn dropped_after_write() {
+    in_network("dropped_after_write", 60, || {
+        bad_network("loss 5% delay 5ms");
+        block_on(async {
+            let stack = stack();
+            let listener = stack.listen(80).unwrap();
+            for _ in 0..5 {
+                let theirs = std::thread::spawn(|| {
+                    let mut stream = TcpStream::connect("10.7.0.2:80").unwrap();
+                    let mut all = Vec::new();
+                    stream.read_to_end(&mut all).unwrap();
+                    all
+                });
+                let (stream, _) = listener.accept().await.unwrap();
+                stream.write_all(&expected(200_000)).await.unwrap();
+                drop(stream);
+                let all = done(unblock(|| theirs.join().unwrap())).await;
+                assert!(all == expected(200_000), "{} bytes", all.len());
+            }
+            drop(listener);
+            stack.finish(10 * S).await;
+        })
+    });
+}
+
+#[test]
+fn refused_by_linux() {
+    in_network("refused_by_linux", 30, || {
+        block_on(async {
+            let stack = stack();
+            let kind = |to: SocketAddrV4| {
+                let stack = stack.clone();
+                async move { stack.connect(to).await.err().unwrap().kind() }
+            };
+            assert_eq!(kind(SocketAddrV4::new(LINUX, 9)).await, std::io::ErrorKind::ConnectionRefused);
+            let elsewhere = SocketAddrV4::new([8, 8, 8, 8].into(), 80);
+            assert_eq!(kind(elsewhere).await, std::io::ErrorKind::HostUnreachable);
+            // Nobody has this address, and nobody says so.
+            let nobody = SocketAddrV4::new([10, 7, 0, 77].into(), 80);
+            assert!(timeout(S, stack.connect(nobody)).await.is_err());
+        })
+    });
+}
+
+#[test]
+fn idle_is_quiet() {
+    in_network("idle_is_quiet", 90, || {
+        block_on(async {
+            let stack = stack();
+            spawn(server::serve(stack.listen(80).unwrap()));
+            let open = unblock(|| {
+                (0..1000)
+                    .map(|_| {
+                        let mut stream = TcpStream::connect("10.7.0.2:80").unwrap();
+                        stream.write_all(b"GET / HTTP/1.1\r\nHost: x\r\n\r\n").unwrap();
+                        assert!(stream.read(&mut [0; 1000]).unwrap() > 0);
+                        stream
+                    })
+                    .collect::<Vec<_>>()
+            });
+            let open = done(open).await;
+            sleep(12 * S).await; // the threads for blocking work are gone by then
+            let before = processor_time();
+            sleep(10 * S).await;
+            let used = processor_time() - before;
+            assert!(used < 50 * MS, "{used:?} in ten seconds");
+            drop(open);
+        })
+    });
+}
+
+fn processor_time() -> Duration {
+    let mut usage: libc::rusage = unsafe { std::mem::zeroed() };
+    assert_eq!(unsafe { libc::getrusage(libc::RUSAGE_SELF, &mut usage) }, 0);
+    let of = |t: libc::timeval| Duration::new(t.tv_sec as u64, t.tv_usec as u32 * 1000);
+    of(usage.ru_utime) + of(usage.ru_stime)
+}
+
+/// Downloads and uploads this much on a bad network.
+fn both_ways(how: &'static str, count: u64) {
+    bad_network(how);
+    block_on(async {
+        let stack = stack();
+        spawn(server::serve(stack.listen(80).unwrap()));
+        let listener = stack.listen(81).unwrap();
+        let download =
+            unblock(move || curl_gets(&format!("http://10.7.0.2/bytes/{count}"), &expected(count)));
+        let upload = unblock(move || {
+            let mut stream = TcpStream::connect("10.7.0.2:81").unwrap();
+            stream.write_all(&expected(count)).unwrap();
+            stream.shutdown(std::net::Shutdown::Write).unwrap();
+            assert_eq!(stream.read(&mut [0; 9]).unwrap(), 2);
+        });
+        let (stream, _) = listener.accept().await.unwrap();
+        let (mut all, mut space) = (Vec::<u8>::new(), vec![0; 100_000]);
+        loop {
+            match stream.read(&mut space).await.unwrap() {
+                0 => break,
+                n => all.extend(&space[..n]),
+            }
+        }
+        assert!(all == expected(count), "{} bytes", all.len());
+        stream.write_all(b"ok").await.unwrap();
+        done(upload).await;
+        done(download).await;
+    });
+}
+
+#[test]
+fn lossy_1() {
+    in_network("lossy_1", 60, || both_ways("loss 1% delay 5ms", 10_000_000));
+}
+
+#[test]
+fn lossy_5() {
+    in_network("lossy_5", 60, || both_ways("loss 5% delay 5ms", 2_000_000));
+}
+
+#[test]
+fn lossy_20() {
+    in_network("lossy_20", 100, || both_ways("loss 20% delay 1ms", 100_000));
+}
+
+#[test]
+fn reordered() {
+    in_network("reordered", 60, || both_ways("delay 5ms reorder 75%", 5_000_000));
+}
+
+#[test]
+fn doubled_and_damaged() {
+    in_network("doubled_and_damaged", 60, || both_ways("delay 2ms duplicate 5% corrupt 1%", 5_000_000));
+}
+
+#[test]
+fn far_away() {
+    in_network("far_away", 60, || both_ways("delay 50ms", 10_000_000));
+}
+
+#[test]
+fn ping_while_busy() {
+    in_network("ping_while_busy", 60, || {
+        with_hyper(|| {
+            let busy = std::thread::spawn(|| {
+                ok("curl -s --max-time 3 http://10.7.0.2/bytes/100000000000 > /dev/null; true")
+            });
+            let out = ok("ping -c 10 -i 0.2 -W 2 10.7.0.2");
+            assert!(out.contains(" 0% packet loss"), "{out}");
+            busy.join().unwrap();
+        })
+    });
+}
+
+#[test]
+fn tcpdump_has_no_complaints() {
+    in_network("tcpdump_has_no_complaints", 60, || {
+        let dump = "tcpdump -Z root -i cloud0 -n -v -s 0 -w /tmp/net-dump tcp or icmp or arp";
+        let mut dump = std::process::Command::new("sh")
+            .args(["-c", &format!("exec {dump} 2>/dev/null")])
+            .spawn()
+            .unwrap();
+        std::thread::sleep(S);
+        with_hyper(|| {
+            ok("ping -c 2 -i 0.2 10.7.0.2");
+            curl_gets("http://10.7.0.2/bytes/2000000", &expected(2_000_000));
+            assert!(!common::sh("curl -s http://10.7.0.2:81/").status.success());
+        });
+        std::thread::sleep(S);
+        ok(&format!("kill {}", dump.id()));
+        dump.wait().unwrap();
+        let text = ok("tcpdump -Z root -r /tmp/net-dump -n -vv -S 2>&1; rm /tmp/net-dump");
+        let ours = text.lines().filter(|l| l.trim_start().starts_with("10.7.0.2.")).count();
+        assert!(ours > 1000 && text.contains("Flags [R.]"), "{ours} segments");
+        for complaint in ["incorrect", "bad ", "[|tcp]", "truncated", "wrong", "invalid", "bogus"] {
+            let lines: Vec<_> = text.lines().filter(|l| l.contains(complaint)).take(5).collect();
+            assert!(lines.is_empty(), "{complaint}: {lines:#?}");
+        }
     });
 }

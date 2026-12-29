@@ -266,3 +266,27 @@ fn old_segment_from_before() {
     world.sides[0].arrived(now, &wrong);
     assert_eq!(world.sides[0].read(&mut [0; 10]), Ok(None));
 }
+
+#[test]
+fn deserted_after_goodbye() {
+    // We've said goodbye and still listen, and then the program goes away. The other side never says goodbye.
+    let mut world = connected();
+    world.sides[0].close();
+    world.run(S, |w| w.sides[0].state() == FinWait2);
+    world.wait(500 * S);
+    assert_eq!(world.sides[0].state(), FinWait2, "somebody is still there to read");
+    world.sides[0].desert();
+    world.wait(61 * S);
+    assert_eq!(world.sides[0].state(), Closed);
+}
+
+#[test]
+fn deserted_and_no_space() {
+    // Nobody is left on our side, and the other one never reads. That mustn't last forever.
+    let mut world = connected();
+    world.sides[0].write(&[1; 200_000]).unwrap();
+    world.wait(10 * S);
+    world.sides[0].desert();
+    world.wait(1000 * S);
+    assert_eq!(world.sides[0].state(), Closed);
+}
