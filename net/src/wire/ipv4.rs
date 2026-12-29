@@ -47,9 +47,15 @@ impl<'a> Packet<'a> {
     // ANCHOR_END: parse
 
     pub fn write(&self, out: &mut Vec<u8>) {
+        out.extend(self.header(self.payload.len()));
+        out.extend(self.payload);
+    }
+
+    /// Only the header, for a payload of this length.
+    pub fn header(&self, length: usize) -> [u8; HEADER] {
         let mut header = [0; HEADER];
         header[0] = 4 << 4 | (HEADER / 4) as u8;
-        header[2..4].copy_from_slice(&((HEADER + self.payload.len()) as u16).to_be_bytes());
+        header[2..4].copy_from_slice(&((HEADER + length) as u16).to_be_bytes());
         header[6..8].copy_from_slice(&DONT_FRAGMENT.to_be_bytes());
         header[8] = self.ttl;
         header[9] = self.protocol;
@@ -57,7 +63,6 @@ impl<'a> Packet<'a> {
         header[16..20].copy_from_slice(&self.to.octets());
         let sum = checksum(&[&header]);
         header[10..12].copy_from_slice(&sum.to_be_bytes());
-        out.extend(header);
-        out.extend(self.payload);
+        header
     }
 }

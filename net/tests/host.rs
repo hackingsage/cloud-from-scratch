@@ -1,9 +1,15 @@
 mod common;
+#[path = "common/world.rs"]
+mod world;
 
-use net::host::{Config, Host};
+use net::connection::State;
+use net::host::{CantConnect, Config, Event, Host, Id};
+use net::seq::Seq;
+use net::wire::tcp::Segment;
 use net::wire::{Mac, arp, ethernet, icmp, ipv4};
-use std::net::Ipv4Addr;
+use std::net::{Ipv4Addr, SocketAddrV4};
 use std::time::{Duration, Instant};
+use world::World;
 
 const US: Mac = Mac([2, 0, 0, 0, 0, 2]);
 const THEM: Mac = Mac([2, 0, 0, 0, 0, 1]);
@@ -136,4 +142,266 @@ fn many_neighbours() {
     // Answers that nobody asked for aren't learned at all.
     host.frame_in(now, &arp_from(arp::Op::Answer, THEM, THEIR_IP));
     assert_eq!(host.neighbours(), 0);
+}
+
+// ---- Connections ----
+
+const S: Duration = Duration::from_secs(1);
+const SERVER: SocketAddrV4 = SocketAddrV4::new(OUR_IP, 80);
+
+/// Host 0 is "them", with 10.7.0.1, and host 1 is ours, with a listener on port 80.
+fn two() -> World<Host> {
+    let them = Host::new(Config { mac: THEM, address: THEIR_IP, prefix: 24, key: [9, 9] });
+    let mut us = host();
+    assert!(us.listen(80) && !us.listen(80));
+    World::new(1, them, us, Instant::now())
+}
+
+fn open(world: &mut World<Host>) -> (Id, Id) {
+    let now = world.now;
+    let a = world.sides[0].connect(now, SERVER).unwrap();
+    let mut b = None;
+    world.run(5 * S, |w| {
+        b = b.or_else(|| w.sides[1].accept(80));
+        b.is_some()
+    });
+    (a, b.unwrap())
+}
+
+fn state(host: &mut Host, id: Id) -> Option<State> {
+    host.with(id, |c| c.state())
+}
+
+#[test]
+fn a_hundred_at_once() {
+    let mut world = two();
+    let now = world.now;
+    let ids: Vec<_> = (0..100).map(|_| world.sides[0].connect(now, SERVER).unwrap()).collect();
+    world.run(S, |w| ids.iter().all(|id| state(&mut w.sides[0], *id) == Some(State::Established)));
+    for (i, id) in ids.iter().enumerate() {
+        let text = format!("this is number {i}").repeat(1000);
+        assert_eq!(world.sides[0].with(*id, |c| c.write(text.as_bytes())).unwrap(), Ok(text.len()));
+        world.sides[0].with(*id, |c| c.close());
+    }
+    let (mut theirs, mut back, mut over) = (Vec::new(), vec![Vec::<u8>::new(); 100], 0);
+    let mut space = [0; 5000];
+    world.run(100 * S, |w| {
+        theirs.extend(std::iter::from_fn(|| w.sides[1].accept(80)));
+        for &id in &theirs {
+            // An echo
+            w.sides[1].with(id, |c| {
+                while c.can_write()
+                    && let Ok(Some(n)) = c.read(&mut space)
+                {
+                    if n == 0 {
+                        return c.close();
+                    }
+                    assert_eq!(c.write(&space[..n]), Ok(n));
+                }
+            });
+        }
+        for (id, back) in ids.iter().zip(&mut back) {
+            while let Some(Ok(Some(n))) = w.sides[0].with(*id, |c| c.read(&mut space)) {
+                if n == 0 {
+                    w.sides[0].forget(*id);
+                    over += 1;
+                    break;
+                }
+                back.extend(&space[..n]);
+            }
+        }
+        over == 100
+    });
+    for (i, back) in back.iter().enumerate() {
+        assert!(*back == format!("this is number {i}").repeat(1000).as_bytes(), "{i}");
+    }
+    theirs.iter().for_each(|id| world.sides[1].forget(*id));
+    world.wait(130 * S);
+    assert_eq!([world.sides[0].connections(), world.sides[1].connections()], [0, 0], "nothing is left");
+    assert_eq!(world.sides[1].next_time(), None);
+}
+
+#[test]
+fn closed_port() {
+    let mut world = two();
+    let now = world.now;
+    let id = world.sides[0].connect(now, SocketAddrV4::new(OUR_IP, 81)).unwrap();
+    world.run(S, |w| state(&mut w.sides[0], id) == Some(State::Closed));
+    let error = world.sides[0].with(id, |c| c.error()).unwrap();
+    assert_eq!(error, Some(net::connection::Error::Refused));
+    let elsewhere = SocketAddrV4::new([8, 8, 8, 8].into(), 80);
+    assert_eq!(world.sides[0].connect(now, elsewhere), Err(CantConnect::Unreachable));
+}
+
+fn segment_from(ip: Ipv4Addr, mac: Mac, segment: &Segment) -> Vec<u8> {
+    let (mut tcp, mut packet) = (Vec::new(), Vec::new());
+    segment.write(ip, OUR_IP, &mut tcp);
+    ipv4::Packet { from: ip, to: OUR_IP, protocol: ipv4::TCP, ttl: 64, payload: &tcp }.write(&mut packet);
+    frame(US, mac, ethernet::IPV4, &packet)
+}
+
+/// The segments among these frames.
+fn segments(frames: &[Vec<u8>]) -> Vec<(Ipv4Addr, Segment<'_>)> {
+    let ip = |f| ipv4::Packet::parse(ethernet::Frame::parse(f)?.payload);
+    let packets = frames.iter().filter_map(|f| ip(f));
+    packets.filter_map(|p| Some((p.to, Segment::parse(p.from, p.to, p.payload)?))).collect()
+}
+
+#[test]
+fn no_reset_for_a_reset() {
+    let (mut host, now) = (host(), Instant::now());
+    host.frame_in(now, &arp_from(arp::Op::Ask, THEM, THEIR_IP));
+    all(&mut host, now);
+    let answer = |host: &mut Host, segment: &Segment| {
+        host.frame_in(now, &segment_from(THEIR_IP, THEM, segment));
+        let out = all(host, now);
+        segments(&out).first().map(|(_, s)| (s.rst, s.seq, s.ack))
+    };
+    let empty = Segment::empty(5, 80, Seq(70));
+    assert_eq!(
+        answer(&mut host, &Segment { ack: Some(Seq(9)), ..empty.clone() }),
+        Some((true, Seq(9), None))
+    );
+    assert_eq!(
+        answer(&mut host, &Segment { syn: true, ..empty.clone() }),
+        Some((true, Seq(0), Some(Seq(71))))
+    );
+    assert_eq!(answer(&mut host, &Segment { rst: true, ..empty.clone() }), None);
+    assert_eq!(answer(&mut host, &Segment { rst: true, ack: Some(Seq(9)), ..empty }), None);
+}
+
+#[test]
+fn flood_of_hellos() {
+    let mut world = two();
+    let (a, b) = open(&mut world);
+    let now = world.now;
+    for i in 0..100_000u32 {
+        let hello = Segment { syn: true, window: 1000, ..Segment::empty(i as u16, 80, Seq(i)) };
+        let from = Ipv4Addr::new(10, 7, 0, 3 + (i % 250) as u8);
+        world.sides[1].frame_in(now, &segment_from(from, Mac([2, 3, 0, 0, 0, i as u8]), &hello));
+        if i % 100 == 0 {
+            while world.sides[1].frame_out(now).is_some() {}
+        }
+        assert!(world.sides[1].connections() <= 129 && world.sides[1].neighbours() <= 256);
+    }
+    // Those who are connected don't notice.
+    world.sides[0].with(a, |c| c.write(b"still there?")).unwrap().unwrap();
+    world.run(S, |w| w.sides[1].with(b, |c| c.read(&mut [0; 50])) == Some(Ok(Some(12))));
+    // And after a while, there's space again.
+    world.wait(200 * S);
+    assert_eq!(world.sides[1].connections(), 1);
+    open(&mut world);
+}
+
+#[test]
+fn same_ports_again() {
+    // They close, and connect again from the same port, while we still wait for late segments.
+    let mut host = host();
+    host.listen(80);
+    let mut now = Instant::now();
+    host.frame_in(now, &arp_from(arp::Op::Ask, THEM, THEIR_IP));
+    all(&mut host, now);
+    let mut last_number = None::<Seq>;
+    let mut theirs = Seq(1000);
+    for round in 0..3 {
+        let send = |host: &mut Host, now, segment: Segment| {
+            host.frame_in(now, &segment_from(THEIR_IP, THEM, &segment));
+            let out = all(host, now);
+            segments(&out).last().map(|(_, s)| (s.seq, s.ack, s.syn, s.fin, s.rst))
+        };
+        let empty = |seq| Segment { window: 1000, ..Segment::empty(7777, 80, seq) };
+        let (ours, ack, syn, ..) = send(&mut host, now, Segment { syn: true, ..empty(theirs) }).unwrap();
+        assert!(syn && ack == Some(theirs + 1), "round {round}");
+        assert!(last_number.is_none_or(|l| l.before(ours)), "our numbers must go on, too");
+        send(&mut host, now, Segment { ack: Some(ours + 1), ..empty(theirs + 1) });
+        let id = host.accept(80).unwrap();
+        host.with(id, |c| c.close());
+        host.forget(id);
+        assert!(segments(&all(&mut host, now))[0].1.fin);
+        send(&mut host, now, Segment { ack: Some(ours + 2), fin: true, ..empty(theirs + 1) });
+        assert_eq!(host.connections(), 1, "it waits for late segments");
+        // An old one arrives late: it's told what we know, and nothing else happens.
+        let late = send(&mut host, now, Segment { ack: Some(ours + 1), data: b"late", ..empty(theirs + 1) });
+        assert_eq!(late.unwrap().1, Some(theirs + 2));
+        // An old hello doesn't begin anything.
+        send(&mut host, now, Segment { syn: true, ..empty(theirs) });
+        assert!(host.accept(80).is_none());
+        now += S;
+        last_number = Some(ours);
+        theirs = theirs + 5000;
+    }
+}
+
+#[test]
+fn first_numbers_differ() {
+    let mut numbers = Vec::new();
+    for key in 0..20 {
+        let mut host = Host::new(Config { mac: US, address: OUR_IP, prefix: 24, key: [key, 0] });
+        let now = Instant::now();
+        host.frame_in(now, &arp_from(arp::Op::Ask, THEM, THEIR_IP));
+        for port in 1..20 {
+            host.connect(now, SocketAddrV4::new(THEIR_IP, port)).unwrap();
+        }
+        numbers.extend(segments(&all(&mut host, now)).iter().map(|(_, s)| (s.seq.0, s.from)));
+    }
+    assert_eq!(numbers.len(), 380);
+    numbers.sort();
+    numbers.dedup();
+    assert_eq!(numbers.len(), 380);
+}
+
+#[test]
+fn runs_out_of_ports() {
+    let (mut host, now) = (host(), Instant::now());
+    let ids: Vec<_> =
+        std::iter::from_fn(|| host.connect(now, SocketAddrV4::new(THEIR_IP, 80)).ok()).collect();
+    assert_eq!(ids.len(), 4096);
+    assert_eq!(host.connect(now, SocketAddrV4::new(THEIR_IP, 80)), Err(CantConnect::Full));
+    host.forget(ids[7]);
+    assert!(host.connect(now, SocketAddrV4::new(THEIR_IP, 80)).is_ok());
+}
+
+#[test]
+fn everybody_gets_a_turn() {
+    let mut world = two();
+    let pairs: Vec<_> = (0..4).map(|_| open(&mut world)).collect();
+    world.wait(S);
+    let before = world.sent.len();
+    let now = world.now;
+    for (_, b) in &pairs {
+        world.sides[1].with(*b, |c| c.write(&[1; 14600])).unwrap().unwrap();
+    }
+    let out = all(&mut world.sides[1], now);
+    let order: Vec<_> = segments(&out).iter().map(|(_, s)| s.to).collect();
+    assert_eq!((order.len(), before), (40, world.sent.len()));
+    for four in order.chunks(4) {
+        assert_eq!(four, &order[..4], "one segment each, in turn");
+    }
+}
+
+#[test]
+fn news() {
+    let mut world = two();
+    let (a, b) = open(&mut world);
+    world.wait(S);
+    world.sides.iter_mut().for_each(|s| drop(s.news()));
+    world.sides[0].with(a, |c| c.write(b"hello")).unwrap().unwrap();
+    world.wait(S);
+    assert_eq!(world.sides[1].news(), [Event::Connection(b)]);
+    assert_eq!(world.sides[1].news(), []);
+    world.sides[0].connect(world.now, SERVER).unwrap();
+    world.wait(S);
+    assert_eq!(world.sides[1].news(), [Event::Listener(80)]);
+}
+
+#[test]
+fn dropped_with_unread_data() {
+    let mut world = two();
+    let (a, b) = open(&mut world);
+    world.sides[0].with(a, |c| c.write(b"nobody will read this")).unwrap().unwrap();
+    world.wait(S);
+    world.sides[1].forget(b);
+    world.run(S, |w| state(&mut w.sides[0], a) == Some(State::Closed));
+    assert_eq!(world.sides[0].with(a, |c| c.error()), Some(Some(net::connection::Error::Reset)));
+    assert_eq!(world.sides[1].connections(), 0);
 }

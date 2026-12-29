@@ -197,6 +197,15 @@ impl Connection {
         c
     }
 
+    /// A new connection between the same ends may take our place: everything is over here, and the hello is a new one.
+    pub fn may_be_replaced(&self, hello: &Segment) -> bool {
+        self.state == TimeWait
+            && hello.syn
+            && !hello.rst
+            && hello.ack.is_none()
+            && self.expected.before(hello.seq)
+    }
+
     /// What's only said in a hello.
     fn learn(&mut self, hello: &Segment) {
         self.expected = hello.seq + 1;
@@ -221,6 +230,11 @@ impl Connection {
 
     pub fn state(&self) -> State {
         self.state
+    }
+
+    /// A reset still has to go out.
+    pub(crate) fn has_last_word(&self) -> bool {
+        self.reset.is_some()
     }
 
     pub fn error(&self) -> Option<Error> {
@@ -515,8 +529,11 @@ impl Connection {
     // ANCHOR: receive
     /// What the segment brings.
     fn receive(&mut self, now: Instant, segment: &Segment) {
-        if segment.data.is_empty() && !segment.fin || ![Established, FinWait1, FinWait2].contains(&self.state)
-        {
+        if segment.data.is_empty() && !segment.fin {
+            return;
+        }
+        if ![Established, FinWait1, FinWait2].contains(&self.state) {
+            self.confirm = Confirm::Now; // we've had their goodbye already
             return;
         }
         if self.deserted && !segment.data.is_empty() {

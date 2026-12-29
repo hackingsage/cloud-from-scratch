@@ -37,6 +37,20 @@ impl Side for Connection {
     }
 }
 
+impl Side for net::host::Host {
+    fn take(&mut self, now: Instant) -> Option<Vec<u8>> {
+        self.frame_out(now)
+    }
+
+    fn give(&mut self, now: Instant, bytes: &[u8]) {
+        self.frame_in(now, bytes);
+    }
+
+    fn next_time(&self) -> Option<Instant> {
+        net::host::Host::next_time(self)
+    }
+}
+
 pub struct World<S> {
     pub start: Instant,
     pub now: Instant,

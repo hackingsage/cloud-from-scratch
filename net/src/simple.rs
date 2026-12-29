@@ -74,15 +74,15 @@ pub fn serve(
             Err(e) if e.kind() == io::ErrorKind::WouldBlock => continue,
             Err(e) => return Err(e),
         };
-        host.frame_in(Instant::now(), &space[..n]);
-        while let Some(frame) = host.frame_out(Instant::now()) {
-            card.send(&frame)?;
-        }
         let Some(frame) = ethernet::Frame::parse(&space[..n]) else { continue };
-        let Some(packet) = ipv4::Packet::parse(frame.payload) else { continue };
-        if frame.kind != ethernet::IPV4 || packet.protocol != ipv4::TCP || packet.to != address {
+        let packet = ipv4::Packet::parse(frame.payload).filter(|_| frame.kind == ethernet::IPV4);
+        let Some(packet) = packet.filter(|p| p.protocol == ipv4::TCP && p.to == address) else {
+            host.frame_in(Instant::now(), &space[..n]);
+            while let Some(frame) = host.frame_out(Instant::now()) {
+                card.send(&frame)?;
+            }
             continue;
-        }
+        };
         let Some(segment) = Segment::parse(packet.from, packet.to, packet.payload) else { continue };
         if segment.to != port {
             continue;
