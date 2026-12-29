@@ -1,6 +1,6 @@
 # Project 4, the TCP/IP stack: design
 
-Status: waiting for Arul's approval.
+Status: approved by Arul on 2026-12-29, with approach A.
 
 Part of [A Cloud From Scratch](2026-12-26-cloud-from-scratch-design.md). Its rules for the repo, the book, dependencies and measurements apply here too.
 
@@ -35,7 +35,7 @@ that into a reliable stream. Everybody uses it, and few can say what happens whe
 
 | | Trade-off | |
 |---|---|---|
-| A. From Ethernet up, all by hand | A virtual card that carries frames (TAP). Includes ARP, "who has this address?", for about 100 lines more. Project 8's virtual machine needs the same card | **Claude's recommendation** |
+| A. From Ethernet up, all by hand | A virtual card that carries frames (TAP). Includes ARP, "who has this address?", for about 100 lines more. Project 8's virtual machine needs the same card | **Picked by Arul** |
 | B. From IP up, all by hand | A virtual card that carries IP packets (TUN). A little shorter, but the bottom layer stays a mystery | |
 | C. A library for the packet formats, only TCP by hand | Fewer lines about bytes. But building and checking headers is where one learns to read a network trace | |
 
@@ -91,11 +91,7 @@ The book gets there in steps, as before. First comes a TCP that sends one segmen
 A normal user may create a private network world (`unshare -Urn`), be the administrator *in there*, and add a virtual card. Nothing in it touches the VM's real network, and it's gone when the last program in it ends. `net-shell` does that. Linux's own TCP,
 `curl`, `ping` and `tc`, which can lose packets on purpose, run inside of it.
 
-**Not checked, because the VM was switched off.** Containers without administrator rights use the same mechanism, and they already ran there. It's the first step of the plan. If it doesn't work, plan B is one command for Arul after each start of the VM:
-
-```bash
-sudo ip tuntap add dev cloud0 mode tap user $USER && sudo ip addr add 10.7.0.1/24 dev cloud0 && sudo ip link set cloud0 up
-```
+**Checked on 2026-12-29 in the Fedora VM:** the card, its address, Linux's first question on it ("who has 10.7.0.2?"), and `tc netem` with loss, delay and reordering all work without administrator rights. `curl`, `ping` and `tcpdump` are installed.
 
 ## Tests
 
@@ -106,7 +102,7 @@ sudo ip tuntap add dev cloud0 mode tap user $USER && sudo ip addr add 10.7.0.1/2
 - **`tcpdump` reads along:** it must find no wrong checksum and no malformed packet.
 - **Planted mistakes**, each caught by the test that's meant for it: for example a comparison of sequence numbers that forgets the overflow, a forgotten question at a zero window, or no doubling of the waiting time.
 
-**Measured**, next to Linux's own TCP and to `smoltcp`, over the same virtual card: speed with 0%, 1% and 5% loss, the time for a small question, and the start of a connection. Linux will win clearly, and the book says by how much and why.
+**Measured**, next to `smoltcp` behind the same virtual card, and to Linux's own TCP over a pair of virtual cables, because Linux can't stand behind that card: speed with 0%, 1% and 5% loss, the time for a small question, and the start of a connection. Linux will win clearly, and the book says by how much and why.
 
 ## Chapters
 
@@ -131,7 +127,7 @@ sudo ip tuntap add dev cloud0 mode tap user $USER && sudo ip addr add 10.7.0.1/2
 
 ## Needed from Arul
 
-Approval of this design, a running Fedora VM, and a yes before it's pushed. Perhaps `tcpdump`, if it isn't installed (`sudo dnf install tcpdump`), and plan B's command, if plan A fails.
+Approval of this design, a running Fedora VM, and a yes before it's pushed. Nothing has to be installed.
 
 ## Left to the builder
 
