@@ -93,7 +93,7 @@ The rest of this part is about these four points.
 > **What could be different**
 >
 > - **Clean up now and then:** write a new file with only the newest values, and then replace the old one. Redis does that with its append-only file, and a store called Bitcask did, too. Then you only have to fit the *keys* into memory.
-> - **Don't wait for each record.** Wait once per second, and lose at most a second. Redis does that by default, and says so. That's fine if everybody knows it.
+> - **Don't wait for each record.** Wait once per second, and lose at most a second. Redis does that if you switch on its append-only file and say nothing else. (Without that file, it only writes everything down now and then, and a power cut may cost minutes.) That's fine if everybody knows it.
 > - **Leave out Linux's memory** with `O_DIRECT`. Large databases do that, because they know better what to keep. But even then, you need `fsync` for the disk's own memory.
 
 ## Exercises
