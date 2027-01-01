@@ -702,12 +702,13 @@ impl Connection {
             return None;
         }
         let end = self.outbox.end();
-        if std::mem::take(&mut self.send_again) {
+        // By now, everything may have been confirmed after all.
+        if std::mem::take(&mut self.send_again) && self.unconfirmed() > 0 {
             // Only what was sent before. They may have no space for more.
             let last = if end.before(self.sent) { end } else { self.sent };
             let count = (last.since(self.confirmed).max(0) as usize).min(self.mss);
             let fin = end.before(self.sent) && self.confirmed + count == end;
-            return (count > 0 || fin).then_some((self.confirmed, count, fin));
+            return Some((self.confirmed, count, fin));
         }
         if !self.next.before(end + self.closing as usize) {
             return None; // there's nothing

@@ -1,12 +1,12 @@
 caught by: sends_again_only_what_was_sent
 --- a/src/connection.rs
 +++ b/src/connection.rs
-@@ -704,7 +704,7 @@
-         let end = self.outbox.end();
-         if std::mem::take(&mut self.send_again) {
+@@ -705,7 +705,7 @@
+         // By now, everything may have been confirmed after all.
+         if std::mem::take(&mut self.send_again) && self.unconfirmed() > 0 {
              // Only what was sent before. They may have no space for more.
 -            let last = if end.before(self.sent) { end } else { self.sent };
 +            let last = end;
              let count = (last.since(self.confirmed).max(0) as usize).min(self.mss);
              let fin = end.before(self.sent) && self.confirmed + count == end;
-             return (count > 0 || fin).then_some((self.confirmed, count, fin));
+             return Some((self.confirmed, count, fin));

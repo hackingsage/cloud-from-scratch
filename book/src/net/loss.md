@@ -68,7 +68,7 @@ If *nothing* is under way, we don't even notice. A connection on which nobody ta
 
 ## A bad network in memory
 
-How do you test all of that? You could lose packets on a real network. `tc netem` does it, and our tests against Linux use it, with up to 20% loss. But that takes real time, and it never happens the same way twice.
+How do you test all of that? You could lose packets on a real network. `tc netem` does it, and our tests against Linux use it, with up to 10% loss. But that takes real time, and it never happens the same way twice.
 
 Remember that a `Connection` has no card and no clock. It gets segments and the time, and says what it wants to send, and when it wants to be asked again. So we can build a **world** around two of them:
 

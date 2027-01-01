@@ -167,6 +167,9 @@ fn run(seed: u64) -> (End, usize, Duration) {
         world.line = Some((20_000.0 + dice.below(5_000_000) as f64, MS * (20 + dice.below(300) as u32)));
     }
     world.batch = dice.chance(0.5);
+    if world.batch {
+        world.late = MS * dice.below(30) as u32;
+    }
     world.every = Some(MS * (1 + dice.below(40) as u32));
     let mut programs = [0, 1].map(|side| Program::new(side, &mut dice, now));
     // A reset can get lost like everything else, and then the other side only notices when it sends something. In a real
@@ -205,7 +208,7 @@ fn run(seed: u64) -> (End, usize, Duration) {
         .map(|p| p.total / p.write_at_once + programs[1 - p.side].total / p.read_at_once)
         .sum();
     let quick = (perfect && !breaks && !aborts).then(|| {
-        let round = world.delay.end * 2 + world.every.unwrap();
+        let round = (world.delay.end + world.late) * 2 + world.every.unwrap();
         Duration::from_secs(10) + round * (50 + 4 * steps as u32)
     });
     world.run(Duration::from_secs(20_000), |w| {

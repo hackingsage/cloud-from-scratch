@@ -6,7 +6,7 @@ caught by: damaged_conversations
                  entry.connection.abort();
              }
 -            self.get_in_line(id); // the reset has to go out
-+            self.settle(id);
++            self.settle(id, false);
          }
      }
  

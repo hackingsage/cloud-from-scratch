@@ -10,7 +10,7 @@ caught by: both_are_full
              // With an old number and without data, so that they have to answer. A new byte would be a mistake: they have no
              // space for it, and from then on, all our numbers would be too high for them.
              self.timer = Some(now + self.timing.wait());
-@@ -717,7 +717,10 @@
+@@ -718,7 +718,10 @@
              self.congestion.rested();
          }
          let waiting = end.since(self.next).max(0) as usize;

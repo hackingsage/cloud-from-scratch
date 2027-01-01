@@ -335,3 +335,24 @@ fn sends_again_only_what_was_sent() {
     (0..3).for_each(|_| b.arrived(now, &little));
     assert_eq!(sizes(&mut b), [(Seq(1), 200, false)]);
 }
+
+#[test]
+fn goes_on_after_a_loss() {
+    // One confirmation says that there's another gap, and the next one, right behind it, that there's none any more. Then
+    // there's nothing to send again, but still something new.
+    let (mut b, now) = by_hand();
+    b.write(&[7; 20_000]).unwrap();
+    let mut sent = 0;
+    while let Some(s) = b.next_segment(now) {
+        sent += s.data.len();
+    }
+    let confirm = |bytes| Segment { ack: Some(Seq(1) + bytes), ..piece(0, b"", false) };
+    (0..3).for_each(|_| b.arrived(now, &confirm(0)));
+    assert_eq!(b.next_segment(now).unwrap().seq, Seq(1));
+    while b.next_segment(now).is_some_and(|s| !s.data.is_empty()) {
+        sent += 536;
+    }
+    b.arrived(now, &confirm(536));
+    b.arrived(now, &confirm(sent));
+    assert_eq!(b.next_segment(now).map(|s| s.seq), Some(Seq(1) + sent));
+}

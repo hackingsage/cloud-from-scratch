@@ -65,6 +65,8 @@ pub struct World<S> {
     pub cut: bool,
     /// Everything that arrives at the same time is handed over at once, and the answers come afterwards.
     pub batch: bool,
+    /// The machines are busy, and look up to so much later than they should.
+    pub late: Duration,
     /// The programs look again after this time, even if nothing happens.
     pub every: Option<Duration>,
     /// Loses exactly these: which side sends, and what
@@ -91,6 +93,7 @@ impl<S: Side> World<S> {
             line: None,
             cut: false,
             batch: false,
+            late: Duration::ZERO,
             every: None,
             drop_if: None,
             line_free: [now; 2],
@@ -120,6 +123,8 @@ impl<S: Side> World<S> {
                     self.fly(1 - from, bytes.clone());
                 }
             }
+            // A host believes that, and only asks again if something happens.
+            assert!(self.sides[from].take(self.now).is_none(), "it said that it had nothing to send");
         }
     }
 
@@ -180,7 +185,8 @@ impl<S: Side> World<S> {
     }
 
     fn go_to(&mut self, time: Instant) {
-        self.now = self.now.max(time);
+        let late = Duration::from_micros(self.dice.below(self.late.as_micros() as usize) as u64);
+        self.now = self.now.max(time + late);
         while let Some(entry) = self.flying.first_entry()
             && entry.key().0 <= self.now
         {
@@ -200,7 +206,7 @@ impl<S: Side> World<S> {
             match self.next_event() {
                 Some(next) if next <= end => self.go_to(next),
                 _ => {
-                    self.now = end;
+                    self.now = self.now.max(end);
                     return;
                 }
             }

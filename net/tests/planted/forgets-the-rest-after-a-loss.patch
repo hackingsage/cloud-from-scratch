@@ -1,0 +1,15 @@
+caught by: goes_on_after_a_loss
+--- a/src/connection.rs
++++ b/src/connection.rs
+@@ -703,7 +703,10 @@
+         }
+         let end = self.outbox.end();
+         // By now, everything may have been confirmed after all.
+-        if std::mem::take(&mut self.send_again) && self.unconfirmed() > 0 {
++        if std::mem::take(&mut self.send_again) {
++            if self.unconfirmed() == 0 {
++                return None;
++            }
+             // Only what was sent before. They may have no space for more.
+             let last = if end.before(self.sent) { end } else { self.sent };
+             let count = (last.since(self.confirmed).max(0) as usize).min(self.mss);
