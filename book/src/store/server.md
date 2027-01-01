@@ -109,7 +109,7 @@ And the server, next to Valkey with `appendfsync always`, asked by `valkey-bench
 <summary><b>Solutions</b></summary>
 
 1. In the size of the group: with fifty clients, at most fifty changes can wait for the same save. With more clients, or with several commands at once (`-P 16`), it gets faster still, until the processor is busy.
-2. Divide 10,000 by the number of calls. @@STRACE@@
+2. Divide 10,000 by the number of calls. Here it was 435 calls with 50 clients, so 23 each. That's about half of the clients, because there are always two groups: one waits for the disk, and the other one has just got its answers and sends the next request.
 3. Twice. The first `SET` must be done before `GET`, because a client always sees its own changes. Two `SET`s right behind each other would share a wait.
 
 </details>

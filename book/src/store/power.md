@@ -78,7 +78,7 @@ That last one came up in 2 of 1,000,000 programs. A hundred thousand had been gr
 
 ## Every single moment
 
-Random is good for what you haven't thought of. But for the basics, we can do better. A short program in which everything happens once has @@OPS@@ operations. So we cut the power after the first, after the second, and so on, each 200 times with other dice. Then there's no moment that was never tried.
+Random is good for what you haven't thought of. But for the basics, we can do better. A short program in which everything happens once has 33 operations. So we cut the power after the first, after the second, and so on, each 200 times with other dice. Then there's no moment that was never tried.
 
 > [!TIP]
 > **Try it**
