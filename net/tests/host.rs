@@ -408,3 +408,69 @@ fn dropped_with_unread_data() {
     assert_eq!(world.sides[0].with(a, |c| c.error()), Some(Some(net::connection::Error::Reset)));
     assert_eq!(world.sides[1].connections(), 0);
 }
+
+/// They say something, and hear the last of our answers.
+fn say(host: &mut Host, now: Instant, segment: Segment) -> Option<(Seq, Option<Seq>, bool, usize)> {
+    host.frame_in(now, &segment_from(THEIR_IP, THEM, &segment));
+    segments(&all(host, now)).last().map(|(_, s)| (s.seq, s.ack, s.syn, s.data.len()))
+}
+
+#[test]
+fn connects_again_while_the_program_holds_the_old_one() {
+    for reset in [true, false] {
+        let (mut host, mut now) = (host(), Instant::now());
+        host.listen(80);
+        host.frame_in(now, &arp_from(arp::Op::Ask, THEM, THEIR_IP));
+        all(&mut host, now);
+        let from = |seq| Segment { window: 1000, ..Segment::empty(7777, 80, seq) };
+        let hello = |seq| Segment { syn: true, ..from(seq) };
+        let ours = say(&mut host, now, hello(Seq(1000))).unwrap().0;
+        say(&mut host, now, Segment { ack: Some(ours + 1), data: b"unread", ..from(Seq(1001)) });
+        let old = host.accept(80).unwrap();
+        if reset {
+            say(&mut host, now, Segment { rst: true, ..from(Seq(1007)) });
+        } else {
+            host.with(old, |c| c.close());
+            all(&mut host, now);
+            say(&mut host, now, Segment { ack: Some(ours + 2), fin: true, ..from(Seq(1007)) });
+            assert_eq!(state(&mut host, old), Some(State::TimeWait));
+        }
+        now += S;
+        let (ours, ack, syn, _) = say(&mut host, now, hello(Seq(9000))).expect("no answer at all");
+        assert_eq!((ack, syn), (Some(Seq(9001)), true), "reset: {reset}");
+        say(&mut host, now, Segment { ack: Some(ours + 1), ..from(Seq(9001)) });
+        let new = host.accept(80).unwrap();
+        // The old one still has what nobody has read. If it goes, the new one doesn't notice.
+        let mut space = [0; 10];
+        assert_eq!(host.with(old, |c| c.read(&mut space)), Some(Ok(Some(6))));
+        host.forget(old);
+        all(&mut host, now);
+        assert_eq!(host.connections(), 1);
+        say(&mut host, now, Segment { ack: Some(ours + 1), data: b"new", ..from(Seq(9001)) });
+        assert_eq!(host.with(new, |c| c.read(&mut space)), Some(Ok(Some(3))));
+    }
+}
+
+#[test]
+fn numbers_go_on_behind_the_last_byte() {
+    // So fast that the clock had no time to go on.
+    let (mut host, now) = (host(), Instant::now());
+    host.listen(80);
+    host.frame_in(now, &arp_from(arp::Op::Ask, THEM, THEIR_IP));
+    all(&mut host, now);
+    let from = |seq| Segment { window: 1000, ..Segment::empty(7777, 80, seq) };
+    let ours = say(&mut host, now, Segment { syn: true, ..from(Seq(1000)) }).unwrap().0;
+    say(&mut host, now, Segment { ack: Some(ours + 1), ..from(Seq(1001)) });
+    let id = host.accept(80).unwrap();
+    host.with(id, |c| c.write(&[7; 500]));
+    host.forget(id);
+    all(&mut host, now);
+    let end = ours + 1 + 500 + 1;
+    say(&mut host, now, Segment { ack: Some(end), fin: true, ..from(Seq(1001)) });
+    let new = say(&mut host, now, Segment { syn: true, ..from(Seq(5000)) }).unwrap();
+    assert!(
+        new.2 && !new.0.before(end),
+        "{:?} comes before {end:?}, so old bytes could look like new ones",
+        new.0
+    );
+}

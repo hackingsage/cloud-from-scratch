@@ -9,4 +9,4 @@ caught by: doubles_and_gives_up
 +        self.expired = 0;
      }
  
-     /// Something new was confirmed.
+     /// It wasn't the network: they only had no space. Nothing else ends the doubling but a new measurement. A confirmation

@@ -1,0 +1,24 @@
+caught by: both_are_full
+--- a/src/connection.rs
++++ b/src/connection.rs
+@@ -620,7 +620,7 @@
+         if self.next == self.first && [SynSent, SynReceived].contains(&self.state) {
+             return Some(self.hello(now));
+         }
+-        if std::mem::take(&mut self.ask_for_space) {
++        if false {
+             // With an old number and without data, so that they have to answer. A new byte would be a mistake: they have no
+             // space for it, and from then on, all our numbers would be too high for them.
+             self.timer = Some(now + self.timing.wait());
+@@ -717,7 +717,10 @@
+             self.congestion.rested();
+         }
+         let waiting = end.since(self.next).max(0) as usize;
+-        let allowed = self.window.min(self.congestion.window());
++        let mut allowed = self.window.min(self.congestion.window());
++        if std::mem::take(&mut self.ask_for_space) {
++            allowed = allowed.max(1);
++        }
+         let space = (self.confirmed + allowed).since(self.next).max(0) as usize;
+         let count = waiting.min(self.mss).min(space);
+         let last = count == waiting;

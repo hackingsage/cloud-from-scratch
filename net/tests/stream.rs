@@ -263,3 +263,75 @@ fn the_window_never_shrinks() {
         edge = Some(edge.map_or(new, |e| e.later(new)));
     }
 }
+
+#[test]
+fn both_are_full() {
+    // Both write, and nobody reads for a while. Then one side does. It must get everything at once, although the other one
+    // still has no space: what it says about the bytes that have arrived still counts.
+    let mut world = connected([1, 2]);
+    let data = Dice::new(3).bytes(2_000_000);
+    let (mut sent, mut got, mut space) = (0, Vec::<u8>::new(), vec![0; 50_000]);
+    let mut write = move |w: &mut World<Connection>, data: &[u8]| {
+        w.sides[0].write(data).unwrap();
+        sent += w.sides[1].write(&data[sent..]).unwrap();
+    };
+    world.run(100 * S, |w| {
+        write(w, &data);
+        w.time() > 30 * S
+    });
+    let before = world.time();
+    world.run(2000 * S, |w| {
+        write(w, &data);
+        while let Some(n) = w.sides[0].read(&mut space).unwrap() {
+            got.extend(&space[..n]);
+        }
+        got.len() == data.len()
+    });
+    assert!(got == data);
+    assert!(world.time() - before < S, "{:?}", world.time() - before);
+}
+
+#[test]
+fn confirms_at_the_edge() {
+    // They've used all the space that we gave them, and their first segment got lost. So their next number is the first one
+    // that we don't allow. What they say about our bytes still counts.
+    let (mut b, now) = by_hand();
+    b.write(b"hello").unwrap();
+    assert_eq!(b.next_segment(now).unwrap().data, b"hello");
+    b.arrived(now, &Segment { ack: Some(Seq(6)), ..piece(256 * 1024, b"", false) });
+    assert_eq!(b.unconfirmed(), 0);
+}
+
+#[test]
+fn a_gap_is_filled_and_space_runs_out() {
+    // The segment that fills the gap has a lower number than one that came before. But its confirmation is new, so what it
+    // says about space is, too. Otherwise, we'd add the old window to the new place, and send more than they allow.
+    let (mut b, now) = by_hand();
+    b.write(&[7; 50_000]).unwrap();
+    let mut sent = 0;
+    while let Some(s) = b.next_segment(now) {
+        sent += s.data.len();
+    }
+    b.arrived(now, &piece(10, b"later", false));
+    b.arrived(now, &Segment { ack: Some(Seq(1) + sent), window: 0, ..piece(0, b"0123456789", false) });
+    assert_eq!((b.unconfirmed(), read_all(&mut b).0.len()), (0, 15));
+    while let Some(s) = b.next_segment(now) {
+        assert_eq!(s.data.len(), 0, "they have no space");
+    }
+}
+
+#[test]
+fn sends_again_only_what_was_sent() {
+    // 200 bytes are allowed, and sent. Three equal confirmations: it goes out again, but without any byte more.
+    let (mut b, now) = by_hand();
+    let little = Segment { window: 200, ..piece(0, b"", false) };
+    b.arrived(now, &little);
+    b.write(&[7; 5000]).unwrap();
+    b.close();
+    let sizes = |b: &mut Connection| {
+        std::iter::from_fn(|| b.next_segment(now).map(|s| (s.seq, s.data.len(), s.fin))).collect::<Vec<_>>()
+    };
+    assert_eq!(sizes(&mut b), [(Seq(1), 200, false)]);
+    (0..3).for_each(|_| b.arrived(now, &little));
+    assert_eq!(sizes(&mut b), [(Seq(1), 200, false)]);
+}

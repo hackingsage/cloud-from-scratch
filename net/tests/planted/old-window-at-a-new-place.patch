@@ -1,0 +1,12 @@
+caught by: a_gap_is_filled_and_space_runs_out
+--- a/src/connection.rs
++++ b/src/connection.rs
+@@ -492,7 +492,7 @@
+         // Not from an old segment that was overtaken by a newer one. But a new confirmation is always news, even if the
+         // segment only fills a gap. With the old window behind the new place, we'd send more than they allow.
+         let (seq, with) = self.window_from;
+-        if new || seq.before(segment.seq) || seq == segment.seq && !ack.before(with) {
++        if seq.before(segment.seq) || seq == segment.seq && !ack.before(with) {
+             self.window_from = (segment.seq, ack);
+             if self.window == 0 && window > 0 && self.next != self.first {
+                 // At last. If something is still under way, they've thrown it away, so begin with that.

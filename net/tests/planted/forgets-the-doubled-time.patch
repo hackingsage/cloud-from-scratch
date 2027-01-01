@@ -1,0 +1,11 @@
+caught by: the_way_becomes_longer
+--- a/src/connection.rs
++++ b/src/connection.rs
+@@ -516,6 +516,7 @@
+         self.next = self.next.later(ack);
+         self.outbox.confirmed(ack);
+         (self.attempts, self.equal) = (0, 0);
++        self.timing.good_news();
+         self.recovered_until = self.recovered_until.later(ack); // or it's "in the future" after 2 GiB
+         if let Some((seq, since)) = self.measuring
+             && !ack.before(seq)

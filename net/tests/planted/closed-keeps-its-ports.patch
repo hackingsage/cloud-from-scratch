@@ -1,0 +1,12 @@
+caught by: connects_again_while_the_program_holds_the_old_one
+--- a/src/host.rs
++++ b/src/host.rs
+@@ -362,7 +362,7 @@
+             if entry.place == Place::Nobody {
+                 self.connections.remove(&id);
+             }
+-            if self.by_ends.get(&ends) == Some(&id) {
++            if entry.place == Place::Nobody && self.by_ends.get(&ends) == Some(&id) {
+                 self.by_ends.remove(&ends);
+             }
+         }

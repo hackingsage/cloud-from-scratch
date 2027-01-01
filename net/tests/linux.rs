@@ -244,6 +244,11 @@ fn never_reads() {
                 .collect();
             std::thread::sleep(S);
             curl_gets("http://10.7.0.2/bytes/3000000", &expected(3_000_000));
+            // Whoever waits for space sleeps.
+            let before = processor_time();
+            std::thread::sleep(3 * S);
+            let used = processor_time() - before;
+            assert!(used < 50 * MS, "{used:?} in three seconds");
             // And now one of them reads after all.
             let mut last = lazy.into_iter().next_back().unwrap();
             let mut space = vec![0; 20_000_000];

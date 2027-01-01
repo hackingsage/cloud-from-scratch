@@ -1,0 +1,12 @@
+caught by: numbers_go_on_behind_the_last_byte
+--- a/src/host.rs
++++ b/src/host.rs
+@@ -419,7 +419,7 @@
+                 self.settle(id, true);
+                 return self.get_in_line(id);
+             }
+-            first = first.later(entry.connection.give_way());
++            first = [first, entry.connection.give_way()][0];
+             self.settle(id, true);
+         }
+         let hello = segment.syn && segment.ack.is_none() && !segment.rst && !segment.fin;

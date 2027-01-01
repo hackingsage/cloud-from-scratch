@@ -206,6 +206,13 @@ impl Connection {
             && self.expected.before(hello.seq)
     }
 
+    /// A new connection takes our place. What nobody has read yet can still be read. Returns the first number that we've
+    /// never used.
+    pub(crate) fn give_way(&mut self) -> Seq {
+        self.end(None);
+        self.sent
+    }
+
     /// What's only said in a hello.
     fn learn(&mut self, hello: &Segment) {
         self.expected = hello.seq + 1;
@@ -402,7 +409,8 @@ impl Connection {
         let window = self.edge.since(self.expected).max(0) as u32;
         let length = segment.length();
         let fits = match length {
-            0 => segment.seq == self.expected || segment.seq.in_window(self.expected, window),
+            // Right at the edge is fine: that's their next number if they've used all the space.
+            0 => segment.seq.in_window(self.expected, window + 1),
             _ => segment.seq.before(self.edge) && self.expected.before(segment.seq + length as usize),
         };
         if !fits {
@@ -461,7 +469,8 @@ impl Connection {
     /// What the segment says about our own bytes.
     fn confirmation(&mut self, now: Instant, ack: Seq, segment: &Segment) {
         let window = (segment.window as usize) << self.their_scale;
-        if self.confirmed.before(ack) {
+        let new = self.confirmed.before(ack);
+        if new {
             self.something_confirmed(now, ack);
         } else if ack == self.confirmed
             && self.unconfirmed() > 0
@@ -480,12 +489,13 @@ impl Connection {
                 self.timer = Some(now + self.timing.wait());
             }
         }
-        // Not from an old segment that was overtaken by a newer one
+        // Not from an old segment that was overtaken by a newer one. But a new confirmation is always news, even if the
+        // segment only fills a gap. With the old window behind the new place, we'd send more than they allow.
         let (seq, with) = self.window_from;
-        if seq.before(segment.seq) || seq == segment.seq && !ack.before(with) {
+        if new || seq.before(segment.seq) || seq == segment.seq && !ack.before(with) {
             self.window_from = (segment.seq, ack);
             if self.window == 0 && window > 0 && self.next != self.first {
-                // At last. What we've sent into the full window is lost, so begin with that.
+                // At last. If something is still under way, they've thrown it away, so begin with that.
                 self.next = self.confirmed;
                 self.timer = None;
                 self.timing.good_news();
@@ -506,7 +516,7 @@ impl Connection {
         self.next = self.next.later(ack);
         self.outbox.confirmed(ack);
         (self.attempts, self.equal) = (0, 0);
-        self.timing.good_news();
+        self.recovered_until = self.recovered_until.later(ack); // or it's "in the future" after 2 GiB
         if let Some((seq, since)) = self.measuring
             && !ack.before(seq)
         {
@@ -610,6 +620,17 @@ impl Connection {
         if self.next == self.first && [SynSent, SynReceived].contains(&self.state) {
             return Some(self.hello(now));
         }
+        if std::mem::take(&mut self.ask_for_space) {
+            // With an old number and without data, so that they have to answer. A new byte would be a mistake: they have no
+            // space for it, and from then on, all our numbers would be too high for them.
+            self.timer = Some(now + self.timing.wait());
+            let (ack, window) = (Some(self.expected), self.announce());
+            return Some(Segment {
+                ack,
+                window,
+                ..Segment::empty(from, to, self.confirmed + u32::MAX as usize)
+            });
+        }
         let mut segment = Segment::empty(from, to, self.sent);
         match self.choose(now) {
             Some((seq, count, fin)) => {
@@ -682,8 +703,10 @@ impl Connection {
         }
         let end = self.outbox.end();
         if std::mem::take(&mut self.send_again) {
-            let count = (end.since(self.confirmed).max(0) as usize).min(self.mss);
-            let fin = self.closing && self.confirmed + count == end;
+            // Only what was sent before. They may have no space for more.
+            let last = if end.before(self.sent) { end } else { self.sent };
+            let count = (last.since(self.confirmed).max(0) as usize).min(self.mss);
+            let fin = end.before(self.sent) && self.confirmed + count == end;
             return (count > 0 || fin).then_some((self.confirmed, count, fin));
         }
         if !self.next.before(end + self.closing as usize) {
@@ -694,10 +717,7 @@ impl Connection {
             self.congestion.rested();
         }
         let waiting = end.since(self.next).max(0) as usize;
-        let mut allowed = self.window.min(self.congestion.window());
-        if std::mem::take(&mut self.ask_for_space) {
-            allowed = allowed.max(1);
-        }
+        let allowed = self.window.min(self.congestion.window());
         let space = (self.confirmed + allowed).since(self.next).max(0) as usize;
         let count = waiting.min(self.mss).min(space);
         let last = count == waiting;
@@ -769,7 +789,7 @@ impl Connection {
         if self.attempts > if hello { MOST_HELLOS } else { MOST_ATTEMPTS } {
             return self.end(Some(Error::TimedOut));
         }
-        self.ask_for_space = self.window == 0;
+        self.ask_for_space = self.window == 0 && !hello;
         if self.unconfirmed() > 0 && self.attempts == 1 && !self.ask_for_space && !hello {
             self.congestion.expired(self.unconfirmed());
         }

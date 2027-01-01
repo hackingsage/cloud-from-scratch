@@ -50,7 +50,8 @@ impl Timing {
         self.expired = self.expired.saturating_add(1);
     }
 
-    /// Something new was confirmed.
+    /// It wasn't the network: they only had no space. Nothing else ends the doubling but a new measurement. A confirmation
+    /// isn't enough: if the way has become longer, we'd send too soon again, forever.
     pub fn good_news(&mut self) {
         self.expired = 0;
     }

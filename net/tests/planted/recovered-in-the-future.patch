@@ -1,0 +1,11 @@
+caught by: loss_after_gigabytes
+--- a/src/connection.rs
++++ b/src/connection.rs
+@@ -516,7 +516,6 @@
+         self.next = self.next.later(ack);
+         self.outbox.confirmed(ack);
+         (self.attempts, self.equal) = (0, 0);
+-        self.recovered_until = self.recovered_until.later(ack); // or it's "in the future" after 2 GiB
+         if let Some((seq, since)) = self.measuring
+             && !ack.before(seq)
+         {

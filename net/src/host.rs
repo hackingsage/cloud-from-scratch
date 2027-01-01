@@ -189,6 +189,7 @@ impl Host {
             let Some(entry) = self.connections.get_mut(&id) else { continue };
             entry.in_line = false;
             let to = *entry.connection.ends().remote.ip();
+            let before = entry.connection.state();
             // Everybody has a turn: one segment, and then the next connection.
             let mut frame = vec![0; HEADERS];
             let sent = entry
@@ -196,7 +197,9 @@ impl Host {
                 .next_segment(now)
                 .map(|s| s.write(self.config.address, to, &mut frame))
                 .is_some();
-            self.settle(id);
+            // That we've had a look is no news. Whoever waits for space would look again, forever.
+            let news = self.connections.get(&id).is_some_and(|e| e.connection.state() != before);
+            self.settle(id, news);
             if sent {
                 self.get_in_line(id);
                 self.send_frame(now, to, ipv4::TCP, frame);
@@ -282,12 +285,8 @@ impl Host {
     pub fn with<R>(&mut self, id: Id, f: impl FnOnce(&mut Connection) -> R) -> Option<R> {
         let entry = self.connections.get_mut(&id)?;
         let result = f(&mut entry.connection);
-        let told = std::mem::replace(&mut entry.told, true);
         let send = entry.connection.wants_to_send();
-        self.settle(id);
-        if let Some(entry) = self.connections.get_mut(&id) {
-            entry.told = told;
-        }
+        self.settle(id, false);
         if send {
             self.get_in_line(id);
         }
@@ -304,7 +303,7 @@ impl Host {
         if let Some(entry) = self.connections.get_mut(&id) {
             entry.place = Place::Nobody;
             entry.connection.desert();
-            self.settle(id);
+            self.settle(id, false);
             self.get_in_line(id);
         }
     }
@@ -328,8 +327,8 @@ impl Host {
     }
 
     // ANCHOR: settle
-    /// Something has happened to this connection. Who has to know?
-    fn settle(&mut self, id: Id) {
+    /// Something has happened to this connection. Who has to know? `news`: also the program
+    fn settle(&mut self, id: Id, news: bool) {
         let Some(entry) = self.connections.get_mut(&id) else { return };
         let (state, port) = (entry.connection.state(), entry.connection.ends().local.port());
         match entry.place {
@@ -345,7 +344,7 @@ impl Host {
                     }
                 }
             }
-            Place::Program if !entry.told => {
+            Place::Program if news && !entry.told => {
                 entry.told = true;
                 self.news.push(Event::Connection(id));
             }
@@ -357,10 +356,15 @@ impl Host {
             time.map(|at| self.times.insert((at, id)));
             entry.time = time;
         }
-        if state == State::Closed && entry.place == Place::Nobody && !entry.connection.has_last_word() {
+        if state == State::Closed && !entry.connection.has_last_word() {
+            // The program may still hold it, and read what's left. But the ports are free for a new one.
             let ends = entry.connection.ends();
-            self.connections.remove(&id);
-            self.by_ends.remove(&ends);
+            if entry.place == Place::Nobody {
+                self.connections.remove(&id);
+            }
+            if self.by_ends.get(&ends) == Some(&id) {
+                self.by_ends.remove(&ends);
+            }
         }
     }
     // ANCHOR_END: settle
@@ -387,7 +391,8 @@ impl Host {
 
     // ANCHOR: first_number
     /// Where the numbers of a new connection begin (RFC 6528). They go on with the clock, so that old segments don't fit
-    /// into a new connection. And they depend on a secret, so that nobody else can guess them.
+    /// into a new connection. And they depend on a secret, so that nobody else can guess them. The clock makes 250,000 in
+    /// a second. A fast connection uses more, so see `tcp_in` for what happens if one takes the place of another.
     fn first_number(&mut self, now: Instant, ends: &Ends) -> Seq {
         let begin = *self.begin.get_or_insert(now);
         let clock = now.saturating_duration_since(begin).as_micros() / 4;
@@ -405,15 +410,17 @@ impl Host {
     fn tcp_in(&mut self, now: Instant, from: Ipv4Addr, segment: &Segment) {
         let local = SocketAddrV4::new(self.config.address, segment.to);
         let ends = Ends { local, remote: SocketAddrV4::new(from, segment.from) };
+        let mut first = self.first_number(now, &ends);
         if let Some(&id) = self.by_ends.get(&ends)
             && let Some(entry) = self.connections.get_mut(&id)
         {
-            if entry.place != Place::Nobody || !entry.connection.may_be_replaced(segment) {
+            if !entry.connection.may_be_replaced(segment) {
                 entry.connection.arrived(now, segment);
-                self.settle(id);
+                self.settle(id, true);
                 return self.get_in_line(id);
             }
-            self.remove(id);
+            first = first.later(entry.connection.give_way());
+            self.settle(id, true);
         }
         let hello = segment.syn && segment.ack.is_none() && !segment.rst && !segment.fin;
         match self.listeners.get(&segment.to) {
@@ -421,7 +428,7 @@ impl Host {
                 if listener.half_open + listener.ready.len() >= MOST_WAITING || !self.make_space() {
                     return self.counts.no_space += 1; // no answer. They'll try again
                 }
-                let connection = Connection::accept(ends, self.first_number(now, &ends), segment, now);
+                let connection = Connection::accept(ends, first, segment, now);
                 self.add(connection, Place::HalfOpen);
                 if let Some(listener) = self.listeners.get_mut(&segment.to) {
                     listener.half_open += 1;

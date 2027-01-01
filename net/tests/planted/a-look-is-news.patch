@@ -1,0 +1,13 @@
+caught by: never_reads
+--- a/src/host.rs
++++ b/src/host.rs
+@@ -199,7 +199,8 @@
+                 .is_some();
+             // That we've had a look is no news. Whoever waits for space would look again, forever.
+             let news = self.connections.get(&id).is_some_and(|e| e.connection.state() != before);
+-            self.settle(id, news);
++            let _ = news;
++            self.settle(id, true);
+             if sent {
+                 self.get_in_line(id);
+                 self.send_frame(now, to, ipv4::TCP, frame);

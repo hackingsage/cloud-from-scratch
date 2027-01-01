@@ -1,12 +1,12 @@
 caught by: news
 --- a/src/host.rs
 +++ b/src/host.rs
-@@ -282,7 +282,7 @@
-     pub fn with<R>(&mut self, id: Id, f: impl FnOnce(&mut Connection) -> R) -> Option<R> {
+@@ -286,7 +286,7 @@
          let entry = self.connections.get_mut(&id)?;
          let result = f(&mut entry.connection);
--        let told = std::mem::replace(&mut entry.told, true);
-+        let told = entry.told;
          let send = entry.connection.wants_to_send();
-         self.settle(id);
-         if let Some(entry) = self.connections.get_mut(&id) {
+-        self.settle(id, false);
++        self.settle(id, true);
+         if send {
+             self.get_in_line(id);
+         }

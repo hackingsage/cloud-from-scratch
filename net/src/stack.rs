@@ -325,7 +325,8 @@ impl Drop for TcpListener {
     }
 }
 
-/// A connection. If it's dropped, everything that was written still arrives.
+/// A connection. If it's dropped, everything that was written still arrives. But not if they've sent something that nobody
+/// has read, or still send something: then it's broken off, as in Linux.
 pub struct TcpStream {
     shared: Arc<Shared>,
     id: Id,

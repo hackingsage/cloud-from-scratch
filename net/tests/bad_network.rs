@@ -33,9 +33,13 @@ struct Program {
     /// It does nothing until then.
     writes_at: Instant,
     reads_at: Instant,
+    /// It reads nothing before it has written everything.
+    writes_first: bool,
     /// How often it takes a break, and how long at most
     breaks: f64,
     longest: usize,
+    /// The time of all breaks so far
+    paused: Duration,
     /// It breaks the connection off after so many bytes.
     aborts: Option<usize>,
 }
@@ -48,7 +52,12 @@ impl Program {
         };
         Program {
             side,
-            total: if dice.chance(0.1) { 0 } else { size(dice, 18) },
+            // Some have much more than fits into the space of both sides.
+            total: match dice.below(10) {
+                0 => 0,
+                1 => size(dice, 22),
+                _ => size(dice, 18),
+            },
             write_at_once: size(dice, 17),
             read_at_once: size(dice, 17),
             written: 0,
@@ -56,14 +65,21 @@ impl Program {
             over: false,
             writes_at: now,
             reads_at: now,
+            writes_first: false,
             breaks: if dice.chance(0.5) { 0.0 } else { 0.1 },
             longest: size(dice, 16),
+            paused: Duration::ZERO,
             aborts: dice.chance(0.05).then(|| size(dice, 17)),
         }
     }
 
     fn step(&mut self, c: &mut Connection, now: Instant, dice: &mut Dice, seed: u64) {
-        let pause = |dice: &mut Dice, longest| now + MS * dice.below(longest) as u32;
+        let paused = &mut self.paused;
+        let mut pause = |dice: &mut Dice, longest| {
+            let time = MS * dice.below(longest) as u32;
+            *paused += time;
+            now + time
+        };
         if dice.chance(0.01) {
             c.set_nodelay(dice.chance(0.5));
         }
@@ -71,7 +87,7 @@ impl Program {
             self.aborts = None;
             c.abort();
         }
-        if now >= self.writes_at && self.written < self.total {
+        if now >= self.writes_at && self.written < self.total && c.can_write() {
             let count = (1 + dice.below(self.write_at_once)).min(self.total - self.written);
             let data: Vec<u8> = (0..count).map(|i| byte(self.side, self.written + i)).collect();
             self.written += c.write(&data).unwrap_or(0);
@@ -82,7 +98,7 @@ impl Program {
         if self.written == self.total && now >= self.writes_at {
             c.close();
         }
-        if now >= self.reads_at && !self.over {
+        if now >= self.reads_at && !self.over && (!self.writes_first || self.written == self.total) {
             let mut space = vec![0; 1 + dice.below(self.read_at_once)];
             match c.read(&mut space) {
                 Ok(Some(0)) => self.over = true,
@@ -159,8 +175,23 @@ fn run(seed: u64) -> (End, usize, Duration) {
     if !perfect {
         programs.iter_mut().for_each(|p| p.aborts = None);
     }
+    // Both write more than fits into the space of both. One reads late, and the other one only after it has written
+    // everything. By chance, that would almost never happen.
+    if dice.chance(0.02) {
+        programs[0].reads_at = now + MS * dice.below(100_000) as u32;
+        programs[1].writes_first = true;
+        for p in &mut programs {
+            (p.total, p.breaks, p.aborts) = (p.total + (1 << 20), 0.0, None);
+            (p.write_at_once, p.read_at_once) = (1 << 17, 1 << 17);
+        }
+        programs[0].paused = programs[0].reads_at - now;
+    }
     // Not more than a thousand steps or so for everything, or it would take forever in every sense.
     let most = programs[0].total.max(programs[1].total);
+    if most > 1 << 18 {
+        // With 10% loss, the waiting time often doubles up to a minute, and megabytes would take hours.
+        (world.lose, world.damage) = (world.lose / 5.0, world.damage / 5.0);
+    }
     programs.iter_mut().for_each(|p| {
         p.write_at_once = p.write_at_once.max(most / 500);
         p.read_at_once = p.read_at_once.max(most / 500);
@@ -168,6 +199,15 @@ fn run(seed: u64) -> (End, usize, Duration) {
     let aborts = programs.iter().any(|p| p.aborts.is_some());
     let breaks = !aborts && dice.chance(0.2);
     let (mut back_at, mut cuts) = (now, 0);
+    // On a perfect line, nobody waits for anything but the programs: their breaks, and their few bytes at a time.
+    let steps: usize = programs
+        .iter()
+        .map(|p| p.total / p.write_at_once + programs[1 - p.side].total / p.read_at_once)
+        .sum();
+    let quick = (perfect && !breaks && !aborts).then(|| {
+        let round = world.delay.end * 2 + world.every.unwrap();
+        Duration::from_secs(10) + round * (50 + 4 * steps as u32)
+    });
     world.run(Duration::from_secs(20_000), |w| {
         // Somebody pulls the cable, and plugs it in again.
         if breaks && w.now >= back_at {
@@ -181,8 +221,10 @@ fn run(seed: u64) -> (End, usize, Duration) {
         if w.sides.iter().any(|s| s.error() == Some(Error::TimedOut)) {
             return true; // the other side can't know that. It has nothing to send, and waits
         }
-        if w.time() > Duration::from_secs(19_000) {
-            let mut text = format!("seed {seed} never ends:");
+        let limit =
+            quick.map_or(Duration::from_secs(19_000), |q| q + programs[0].paused + programs[1].paused);
+        if w.time() > limit {
+            let mut text = format!("seed {seed} isn't done after {limit:?}:");
             for (p, c) in programs.iter().zip(&w.sides) {
                 text += &format!(
                     "\n  {:?}, {:?}, wrote {} of {}, read {}, {} under way, next time {:?}",
