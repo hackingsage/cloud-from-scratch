@@ -15,12 +15,11 @@ Ask more than one question per step! A page with 4 KiB has room for some 200 key
 
 ## Pages
 
-```text
-page 0: where's the root?
-           │
-         branch:  ... | key 300 | key 700 | ...        "300 to 700 are in page 17"
-                            │
-         leaf (page 17):  key 300 = "...", key 301 = "...", ...
+```mermaid
+flowchart TD
+    R["branch: up to 300 | 300 to 700 | from 700"] --> A["leaf: 12, 57, ..."]
+    R --> B["leaf: 300, 301, ..."]
+    R --> C["leaf: 700, 733, ..."]
 ```
 
 There are two kinds. **Branches** only show the way: keys, and the page for everything between two of them. **Leaves** have the keys and values themselves. (That's a B*+*tree. In the original, the branches had values, too. Without them, more keys fit, and the tree stays flatter.)

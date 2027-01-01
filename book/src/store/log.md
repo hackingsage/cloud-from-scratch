@@ -22,6 +22,21 @@ We can't write two pages at once. No disk can. So we need a trick.
 3. Only now it has really happened. Say "OK".
 4. Some time later, copy the pages to their places in the tree's file.
 
+```mermaid
+sequenceDiagram
+    participant P as Program
+    participant L as Log
+    participant D as Disk
+    participant T as Tree's file
+    P->>L: changed pages, and the mark
+    L->>D: save
+    D-->>P: I have it
+    Note over P: now it has happened: "OK"
+    L->>T: some time later: copy
+    T->>D: save
+    Note over L: only now may the log begin again
+```
+
 If the power goes during 1 or 2, there's no mark, or something before it is broken. Then it never happened, and the tree's file was never touched. If it goes during 4, the tree's file may be a mess. But the log has everything, and we simply copy it again.
 
 That's *write-ahead logging*, and it's in nearly every database. The moment in which the transaction happens is a single thing: the mark reaches the disk. Before, it's nothing, and after that, it's everything.
