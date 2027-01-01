@@ -169,6 +169,15 @@ fn overlapping_views() {
     })
 }
 
+/// Tells the other threads if this one fails. Otherwise, they'd wait for it.
+struct Failed<'a>(&'a AtomicBool);
+
+impl Drop for Failed<'_> {
+    fn drop(&mut self) {
+        self.0.fetch_or(thread::panicking(), SeqCst);
+    }
+}
+
 #[test]
 fn the_sum_never_changes() {
     const ACCOUNTS: usize = 200;
@@ -184,12 +193,14 @@ fn the_sum_never_changes() {
         let amount = |v: Vec<u8>| u64::from_le_bytes(v[..8].try_into().unwrap());
         let (moves, looks) = (AtomicU64::new(0), AtomicU64::new(0));
         // Not for so many seconds: if something else writes a lot, the disk may do nothing for half a minute.
-        let goes_on = || moves.load(SeqCst) < 3000 || looks.load(SeqCst) < 3000;
+        let failed = AtomicBool::new(false);
+        let goes_on = || !failed.load(SeqCst) && (moves.load(SeqCst) < 3000 || looks.load(SeqCst) < 3000);
         thread::scope(|s| {
             for t in 0..4 {
-                let (store, moves, looks, goes_on) = (&store, &moves, &looks, &goes_on);
+                let (store, moves, looks, goes_on, failed) = (&store, &moves, &looks, &goes_on, &failed);
                 s.spawn(move || {
                     let mut dice = Dice::new(t);
+                    let _failed = Failed(failed);
                     while goes_on() {
                         let (from, to) = (key(dice.below(ACCOUNTS)), key(dice.below(ACCOUNTS)));
                         let mut tx = store.write().unwrap();
@@ -210,6 +221,7 @@ fn the_sum_never_changes() {
                     }
                 });
                 s.spawn(move || {
+                    let _failed = Failed(failed);
                     while goes_on() {
                         let view = store.read().unwrap();
                         let all: Vec<_> = view.range(..).map(|e| amount(e.unwrap().1)).collect();

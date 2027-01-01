@@ -40,7 +40,7 @@ That took 173 seconds. Each program loses power up to four times while it's work
 
 ## What it found
 
-My first version passed all 46 tests that I had by then. It took the plug two seconds.
+My first version passed all 46 tests that I had by then. It didn't survive the first run with the plug.
 
 ### An error is reported once
 
