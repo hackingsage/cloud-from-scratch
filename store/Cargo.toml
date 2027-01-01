@@ -1,0 +1,9 @@
+[package]
+name = "store"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.100"
+license = "MIT"
+description = "A small storage engine with a B+tree and a write-ahead log, made for learning"
+
+[dependencies]
