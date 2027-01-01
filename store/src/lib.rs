@@ -2,4 +2,6 @@
 #![forbid(unsafe_code)]
 
 mod crc;
+pub mod disk;
+pub mod page;
 pub mod simple;
