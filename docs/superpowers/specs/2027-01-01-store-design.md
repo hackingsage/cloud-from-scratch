@@ -1,6 +1,6 @@
 # Project 5, the storage engine: design
 
-Status: waiting for Arul's approval. Approach A was picked by Arul on 2027-01-01.
+Status: approved by Arul on 2027-01-01, with approach A.
 
 Part of [A Cloud From Scratch](2026-12-26-cloud-from-scratch-design.md). Its rules for the repo, the book, dependencies and measurements apply here too.
 
