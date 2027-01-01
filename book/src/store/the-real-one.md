@@ -53,7 +53,7 @@ These people are very good, they have a simulator that runs day and night, and i
 
 How to begin:
 
-1. **Build it and use it.** `cargo run --package turso_cli --bin tursodb test.db`, and then the same commands in `sqlite3`. Each difference is a bug, and that's why there are always some.
+1. **Build it and use it.** (Their source asks for a certain version of Rust, which `rustup` then installs by itself.) `cargo run --package turso_cli --bin tursodb test.db`, and then the same commands in `sqlite3`. Each difference is a bug, and that's why there are always some.
 2. **Read the issues about what you know.** Search for `wal`, `fsync` or `checkpoint`. In the last weeks of 2026, several new ones came in every week, many with exact steps. Ask whether somebody is working on it already.
 3. **Begin with the test.** Take an issue with steps, and turn them into a test that fails. That's often the larger half, and it's welcome even without the repair.
 4. **Look at a small one first.** The label `good first issue` had 16 open ones on that day.
@@ -61,7 +61,17 @@ How to begin:
 > [!TIP]
 > **Try it**
 >
-> @@BREAK@@
+> Break it! In [`sqlite3_ondisk.rs`, line 1923](https://github.com/tursodatabase/turso/blob/v0.8.4/core/storage/sqlite3_ondisk.rs#L1923), the log's reader compares the checksum of each entry: `if calc != (c1, c2)`. Make it `if false && calc != (c1, c2)`. And the same with the salts in line 1906. Now it believes any rubbish at the end of a log.
+>
+> ```bash
+> git clone --depth 1 --branch v0.8.4 https://github.com/tursodatabase/turso ~/cloud-build/turso
+> cd ~/cloud-build/turso
+> cargo test -p turso_core --lib          # some minutes to build, one to run
+> ```
+>
+> Which of the 2,509 tests notices?
+
+When I tried it, **none did**. You know from [chapter 5](power.md) what that means: not that the code is wrong, it's right! But that somebody could break it tomorrow, and nobody would see it. So here's an idea for a first contribution that isn't a repair at all: *a test that opens a database whose log has a damaged entry.* Before you begin, be as careful as you'd want others to be. I only ran the tests of this one library, and not the simulator or the tests in `tests/`. Look whether it's still like that in the newest version, search for somebody who's on it already, and ask.
 
 ## Questions that you may hear in an interview
 
