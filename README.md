@@ -15,7 +15,7 @@ It's the systems companion of [Inference From Scratch](https://github.com/hackin
 | 2 | Debugger | [`debug/`](debug/) | Rust | processes, signals, machine code | **built** |
 | 3 | Async runtime | [`runtime/`](runtime/) | Rust | `epoll`, wakeups, scheduling | **built** |
 | 4 | TCP/IP stack | [`net/`](net/) | Rust | packets, retransmission, congestion | **built** |
-| 5 | Storage engine | `store/` | Rust | B+trees, crash safety, transactions | planned |
+| 5 | Storage engine | [`store/`](store/) | Rust | B+trees, crash safety, transactions | **built** |
 | 6 | Container runtime | `box/` | Go | namespaces, cgroups, images | planned |
 | 7 | eBPF tracer | `trace/` | C + Go | watching the live kernel | planned |
 | 8 | Tiny virtual machine | `vm/` | Rust | KVM, virtual devices | planned |
@@ -168,6 +168,30 @@ curl http://10.7.0.2/
 
 It has no IPv6, no SACK and no timestamps. It needs Linux on x86-64, Rust 1.100, and for the tests `curl`, `ping`, `tc` and `tcpdump`.
 [All numbers](book/data/net-bench.txt), measured in a Fedora VM on a Core Ultra 9 185H. For real work, take your kernel's TCP, or smoltcp on small devices.
+
+## Project 5: the storage engine
+
+`store` keeps keys and values in a B+tree with a write-ahead log. What it has confirmed is still there after a power cut, and a transaction is there completely or not at all.
+
+```bash
+cd store
+cargo run --release --bin stored -- ~/cloud-build/shop.db &     # a server for redis-cli, only for this machine
+redis-cli -p 7000 SET balance:arul 500
+kill -9 %1                                                      # start it again, and ask: it's still there
+```
+
+| | |
+|---|---|
+| A million power cuts | a random program on a simulated disk that loses, tears and reorders whatever isn't saved, also during recovery. No confirmed change was lost, and none was there by half |
+| Real files | `kill -9` in the middle of writing, 200 times |
+| Readers next to a writer | 4,544 money transfers next to 141,268 complete sums in five seconds, and every sum was right |
+| One wait for many | 16 threads, 800 commits, and the disk was asked 111 times |
+| Next to SQLite and redb | @@R1@@ |
+| Next to Valkey | @@R2@@ |
+| Tests | a million random operations like Rust's `BTreeMap`, damaged and harmful files, the real `redis-cli`, and 27 planted mistakes, each caught by the test that's meant for it |
+
+One writer at a time, one process per file, no SQL, and the file never gets shorter. The library has no dependencies and no `unsafe`. It needs Linux on x86-64, Rust 1.100, and `redis-cli` for the tests.
+[All numbers](book/data/store-bench.txt), measured in a Fedora VM on a Core Ultra 9 185H. For real work, take SQLite.
 
 ## License
 
