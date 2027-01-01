@@ -23,6 +23,9 @@ rounds = int(sys.argv[5]) if len(sys.argv) > 5 else 5
 def fresh() -> Path:
     shutil.rmtree(data, ignore_errors=True)
     data.mkdir(parents=True)
+    # btrfs never writes over old data. With random pages, that makes every database many times slower, so it recommends
+    # to switch that off for them. On other file systems, this does nothing.
+    subprocess.run(["chattr", "+C", data], stderr=subprocess.DEVNULL)
     subprocess.run(["sync"], check=True)
     # What was deleted keeps the disk busy. Then a single save can take half a minute, and it isn't the store's fault.
     while True:
@@ -56,9 +59,9 @@ def server(name: str) -> list[tuple[str, float]]:
     try:
         time.sleep(1)
         ask = ["valkey-benchmark", "-p", port, "-d", "100", "-r", "100000", "--csv", "-t"]
-        subprocess.run([*ask, "set", "-n", "200000", "-c", "50", "-P", "16"], check=True, capture_output=True)
+        subprocess.run([*ask, "set", "-n", "100000", "-c", "50", "-P", "16"], check=True, capture_output=True)
         values = []
-        for clients, pipeline, sets, gets in [(1, 1, 5000, 100000), (50, 1, 50000, 300000), (50, 16, 200000, 2000000)]:
+        for clients, pipeline, sets, gets in [(1, 1, 3000, 50000), (50, 1, 30000, 200000), (50, 16, 100000, 1000000)]:
             for what, count in [("set", sets), ("get", gets)]:
                 text = subprocess.run(
                     [*ask, what, "-n", str(count), "-c", str(clients), "-P", str(pipeline)],
@@ -75,7 +78,7 @@ def server(name: str) -> list[tuple[str, float]]:
 model = next(line.split(":")[1].strip() for line in open("/proc/cpuinfo") if line.startswith("model name"))
 lines = [
     f"# {time.strftime('%Y-%m-%d %H:%M')}, {model}, {os.cpu_count()} virtual processors, Linux {platform.release()}, in a VM",
-    f"# {rounds} rounds; load before: {os.getloadavg()[0]:.2f}. A million keys of 16 bytes with values of 100",
+    f"# {rounds} rounds; load before: {os.getloadavg()[0]:.2f}. 200,000 keys of 16 bytes with values of 100",
     "# per second, if it doesn't say something else",
 ]
 todo = [(e, w) for e in ("ours", "sqlite", "redb") for w in ("save", "load", "crash")]

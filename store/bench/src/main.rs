@@ -10,8 +10,8 @@ use std::sync::atomic::{AtomicBool, AtomicU64, Ordering::Relaxed};
 use std::thread;
 use std::time::{Duration, Instant};
 
-const COUNT: u64 = 1_000_000;
-const TIME: Duration = Duration::from_secs(5);
+const COUNT: u64 = 200_000;
+const TIME: Duration = Duration::from_secs(3);
 
 /// A number that looks like any other, but each `n` has its own. So nothing is ever loaded twice.
 fn mixed(n: u64) -> u64 {
@@ -129,7 +129,7 @@ fn main() {
         }
         // Fills it, and dies without closing anything.
         "fill" if name == "simple" => {
-            // By hand, because saving a million times takes ten minutes. The format is written down in `simple.rs`.
+            // By hand, because saving so often takes minutes. The format is written down in `simple.rs`.
             let mut all = Vec::new();
             for n in 0..COUNT {
                 let (key, value) = change(mixed(n));
