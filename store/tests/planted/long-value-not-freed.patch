@@ -1,0 +1,11 @@
+caught by: long_values
+--- a/src/tree.rs
++++ b/src/tree.rs
+@@ -136,7 +136,6 @@
+     let found = node.find(key)?;
+     match found {
+         Ok(at) => {
+-            free_long(pages, node.value(at)?)?;
+             cells[at] = &cell;
+         }
+         Err(at) => cells.insert(at, &cell),

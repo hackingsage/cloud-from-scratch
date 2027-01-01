@@ -1,0 +1,12 @@
+caught by: page_at_the_wrong_place
+--- a/src/page.rs
++++ b/src/page.rs
+@@ -35,7 +35,7 @@
+     // ANCHOR: seal
+     /// The number is part of it. Otherwise, nobody would notice a good page at the wrong place.
+     fn sum(&self, no: PageNo) -> u32 {
+-        crc32c(crc32c(0, &no.0.to_le_bytes()), &self.0[4..])
++        crc32c(crc32c(0, &(no.0 & 0).to_le_bytes()), &self.0[4..])
+     }
+ 
+     /// Before it's written

@@ -1,0 +1,11 @@
+caught by: the_sum_never_changes
+--- a/src/pages.rs
++++ b/src/pages.rs
+@@ -270,7 +270,6 @@
+     /// The newest version of this page that somebody with this mark may see
+     pub fn page(&self, mark: Mark, no: PageNo) -> Result<Arc<Page>, Error> {
+         // As long as we hold this, the log doesn't begin again, and the entry that we find stays what it is.
+-        let _reading = self.entries.read().unwrap_or_else(|poisoned| poisoned.into_inner());
+         let entry = {
+             let state = self.state();
+             let reach = state.reach(mark.round, mark.entry);

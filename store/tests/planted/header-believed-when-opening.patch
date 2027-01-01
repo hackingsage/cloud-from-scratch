@@ -1,0 +1,14 @@
+caught by: saving_fails_once
+--- a/src/pages.rs
++++ b/src/pages.rs
+@@ -175,7 +175,9 @@
+     }
+     // Also if it was there already. Saving it may have failed for the program before us, and nobody would tell us.
+     let header = if tree.length()? == 0 { header } else { header.next() };
+-    header.write(&*log)?;
++    if header.again {
++        header.write(&*log)?;
++    }
+     let new = tree.length()? == 0;
+     let head = match new {
+         true => Head { name: header.name, total: 1, root: PageNo(0), free: PageNo(0), keys: 0 },

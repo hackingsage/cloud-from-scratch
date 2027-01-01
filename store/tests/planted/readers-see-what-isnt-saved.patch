@@ -1,0 +1,15 @@
+caught by: nobody_sees_what_isnt_saved
+--- a/src/pages.rs
++++ b/src/pages.rs
+@@ -293,9 +293,9 @@
+     /// Somebody begins to read, and sees what's saved by now.
+     pub fn begin_view(&self) -> (Mark, Head) {
+         let mut state = self.state();
+-        let mark = Mark { round: state.round, entry: state.saved };
++        let mark = Mark { round: state.round, entry: state.end };
+         *state.views.entry((mark.round, mark.entry)).or_default() += 1;
+-        (mark, state.head)
++        (mark, state.last)
+     }
+ 
+     pub fn end_view(&self, mark: Mark) {

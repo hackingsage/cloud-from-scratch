@@ -1,0 +1,12 @@
+caught by: all_or_none_in_exec
+--- a/src/bin/stored.rs
++++ b/src/bin/stored.rs
+@@ -312,7 +312,7 @@
+                 Ok(Command::Exec) => {
+                     let (commands, bad) = self.multi.take().expect("it's there");
+                     if !bad {
+-                        return self.writes.push(Transaction::All(commands));
++                        return self.writes.extend(commands.into_iter().map(Transaction::One));
+                     }
+                     Answer::Error("EXECABORT Transaction discarded because of previous errors.".into())
+                 }

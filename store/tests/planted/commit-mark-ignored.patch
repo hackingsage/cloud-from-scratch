@@ -1,0 +1,16 @@
+caught by: log_cut_off_at_every_length
+--- a/src/log.rs
++++ b/src/log.rs
+@@ -142,10 +142,8 @@
+             break;
+         }
+         open.push((no, entry));
+-        if total != 0 {
+-            found.pages.extend(open.drain(..)); // now it has really happened
+-            (found.total, found.end) = (total, entry);
+-        }
++        found.pages.extend(open.drain(..)); // now it has really happened
++        (found.total, found.end) = (if total != 0 { total } else { found.total }, entry);
+     }
+     Ok(found)
+ }

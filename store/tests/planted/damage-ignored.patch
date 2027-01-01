@@ -1,0 +1,12 @@
+caught by: damaged_tree
+--- a/src/page.rs
++++ b/src/page.rs
+@@ -46,7 +46,7 @@
+ 
+     /// After it was read
+     pub fn is_whole(&self, no: PageNo) -> bool {
+-        self.seal_found() == self.sum(no)
++        self.seal_found() == self.sum(no) || self.seal_found() != 0
+     }
+     // ANCHOR_END: seal
+ 

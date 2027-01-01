@@ -1,0 +1,12 @@
+caught by: every_single_moment
+--- a/src/pages.rs
++++ b/src/pages.rs
+@@ -371,7 +371,7 @@
+             state.saving = true;
+             let (end, head) = (state.end, state.last);
+             drop(state);
+-            let result = self.log.save();
++            let result = Ok::<(), io::Error>(());
+             state = self.state();
+             state.saving = false;
+             match result {

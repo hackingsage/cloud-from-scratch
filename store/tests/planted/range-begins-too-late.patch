@@ -1,0 +1,12 @@
+caught by: ranges
+--- a/src/tree.rs
++++ b/src/tree.rs
+@@ -315,7 +315,7 @@
+         };
+         let (path, no, page) = way_to(&self.pages, root, key)?;
+         let at = match Node::read(&page, no)?.find(key)? {
+-            Ok(at) => at + matches!(from, Bound::Excluded(_)) as usize,
++            Ok(at) => at + 1,
+             Err(at) => at,
+         };
+         self.path = path.into_iter().map(|(no, page, at)| (no, page, at + 1)).collect();

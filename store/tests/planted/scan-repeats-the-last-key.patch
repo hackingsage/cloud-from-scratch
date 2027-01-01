@@ -1,0 +1,13 @@
+caught by: scan_all
+--- a/src/bin/stored.rs
++++ b/src/bin/stored.rs
+@@ -371,8 +371,7 @@
+             0 => Unbounded,
+             _ => {
+                 let at = self.positions.iter().position(|(n, _)| *n == position);
+-                Excluded(
+-                    self.positions
++                std::ops::Bound::Included(self.positions
+                         .remove(at.ok_or(error("this cursor is too old. Begin again with 0"))?)
+                         .unwrap()
+                         .1,

@@ -1,0 +1,13 @@
+caught by: old_log_over_a_newer_tree
+--- a/src/log.rs
++++ b/src/log.rs
+@@ -61,8 +61,7 @@
+     /// Not before this is saved may the first new entry be written. Otherwise, a power cut could leave the old header
+     /// together with the first old entries, and an old state would be copied over a newer one.
+     pub fn write(&self, file: &dyn File) -> io::Result<()> {
+-        file.write_at(&self.bytes(), 0)?;
+-        file.save()
++        file.write_at(&self.bytes(), 0)
+     }
+ }
+ 

@@ -229,7 +229,10 @@ fn one_wait_for_many() {
     within(300, || {
         let saves = Arc::new(AtomicU64::new(0));
         let count = saves.clone();
-        let what = Arc::new(move || _ = count.fetch_add(1, SeqCst));
+        let what = Arc::new(move || {
+            count.fetch_add(1, SeqCst);
+            thread::sleep(MS / 2); // like a real disk, also if this one is in memory
+        });
         let disk = During { disk: Box::new(Folder::new(&fresh("one_wait_for_many"))), what };
         let store = Store::open_with(&disk, "s", Options::default()).unwrap();
         let before = saves.load(SeqCst);

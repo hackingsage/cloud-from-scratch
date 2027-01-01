@@ -1,0 +1,15 @@
+caught by: written_while_saving
+--- a/src/pages.rs
++++ b/src/pages.rs
+@@ -375,7 +375,10 @@
+             state = self.state();
+             state.saving = false;
+             match result {
+-                Ok(()) => (state.saved, state.head) = (end, head),
++                Ok(()) => {
++                    let _ = (end, head);
++                    (state.saved, state.head) = (state.end, state.last);
++                }
+                 // Not a second time: Linux reports it once, and then says that all is well.
+                 Err(e) => _ = state.broken.get_or_insert(e.into()),
+             }

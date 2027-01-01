@@ -1,0 +1,12 @@
+caught by: old_entries_behind_new_ones
+--- a/src/log.rs
++++ b/src/log.rs
+@@ -34,7 +34,7 @@
+ impl Header {
+     /// For the next time when the log begins from the front
+     pub fn next(&self) -> Header {
+-        Header { salt: self.salt.wrapping_add(1), again: true, ..*self }
++        Header { salt: self.salt, again: true, ..*self }
+     }
+ 
+     fn bytes(&self) -> [u8; HEADER as usize] {

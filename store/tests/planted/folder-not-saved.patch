@@ -1,0 +1,11 @@
+caught by: every_single_moment
+--- a/src/pages.rs
++++ b/src/pages.rs
+@@ -146,7 +146,6 @@
+         // Without a header, there must be nothing at all. It was saved before anything else was written.
+         None if !is_blank(&*log)? => return Err(Error::Damaged(PageNo(0))),
+         None => {
+-            disk.save_folder()?;
+             let name = if empty { random() } else { in_tree.ok_or(Error::Damaged(PageNo(0)))?.name };
+             Header { name, salt: random(), again: !empty }
+         }

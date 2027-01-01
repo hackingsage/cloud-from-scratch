@@ -1,0 +1,21 @@
+caught by: whole_but_wrong
+--- a/src/tree.rs
++++ b/src/tree.rs
+@@ -341,7 +341,7 @@
+                     break;
+                 }
+                 // If the keys don't get larger, a damaged page may lead in circles.
+-                if self.before.as_ref().is_some_and(|before| key <= &before[..]) {
++                if false && self.before.is_some() {
+                     return Err(Error::Damaged(*no));
+                 }
+                 let value = load(&self.pages, node.value(*at)?)?;
+@@ -358,7 +358,7 @@
+             let page = self.pages.page(child)?;
+             // Only a tree without any keys has an empty leaf.
+             let node = Node::read(&page, child)?;
+-            if self.path.len() >= MAX_DEPTH || node.leaf && node.count == 0 {
++            if self.path.len() >= 1 << 30 {
+                 return Err(Error::Damaged(child));
+             }
+             self.path.push((child, page, 0));

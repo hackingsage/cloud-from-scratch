@@ -1,0 +1,12 @@
+caught by: a_view_never_changes
+--- a/src/pages.rs
++++ b/src/pages.rs
+@@ -444,7 +444,7 @@
+         let (until, pages) = {
+             let state = self.state();
+             state.check()?;
+-            let until = state.saved.min(state.oldest());
++            let until = state.saved;
+             let newest = |all: &Vec<u64>| all.iter().rev().find(|e| **e <= until).copied();
+             let pages = state.entries.iter().filter_map(|(no, all)| Some((*no, newest(all)?)));
+             (until, pages.filter(|(_, e)| *e > state.copied).collect::<BTreeMap<_, _>>())

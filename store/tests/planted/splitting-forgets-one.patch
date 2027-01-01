@@ -1,0 +1,12 @@
+caught by: like_a_btreemap
+--- a/src/tree.rs
++++ b/src/tree.rs
+@@ -193,7 +193,7 @@
+     };
+     let (before, mut up) = (key(cells[at - 1]), key(cells[at]));
+     if leaf {
+-        pages.put(right, node::write(true, PageNo(0), &cells[at..]))?;
++        pages.put(right, node::write(true, PageNo(0), &cells[at + 1..]))?;
+         // The page above only needs as much of the key as tells the two halves apart.
+         let same = before.iter().zip(&up).take_while(|(a, b)| a == b).count();
+         up.truncate(same + 1);
