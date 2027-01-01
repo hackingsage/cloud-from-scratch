@@ -74,8 +74,6 @@ pub struct Shared {
 
 struct State {
     header: Header,
-    /// Checksum of the last entry
-    sum: u32,
     /// How often the log has begun again
     round: u64,
     /// For each page its entries, in order
@@ -189,7 +187,6 @@ pub fn open(disk: &dyn Disk, name: &str, options: &Options) -> Result<(Shared, b
     }
     let state = State {
         header,
-        sum: header.sum(),
         round: 0,
         entries: HashMap::new(),
         end: 0,
@@ -333,16 +330,14 @@ impl Shared {
     // ANCHOR: append
     /// Puts these pages into the log. Only the one writer may call it. What's returned can be waited for.
     pub fn append(&self, pages: &BTreeMap<PageNo, Page>, head: Head) -> Result<Mark, Error> {
-        let (header, sum, end, round) = {
+        let (header, end, round) = {
             let state = self.state();
             state.check()?;
-            (state.header, state.sum, state.end, state.round)
+            (state.header, state.end, state.round)
         };
         let list: Vec<_> = pages.iter().map(|(no, page)| (*no, page)).collect();
-        let sum =
-            log::append(&*self.log, &header, end, sum, &list, head.total).map_err(|e| self.broken(e))?;
+        log::append(&*self.log, &header, end, &list, head.total).map_err(|e| self.broken(e))?;
         let mut state = self.state();
-        state.sum = sum;
         state.last = head;
         {
             let mut cache = lock(&self.cache);
@@ -433,7 +428,6 @@ impl Shared {
         let _alone = self.entries.write().unwrap_or_else(|poisoned| poisoned.into_inner());
         let mut state = self.state();
         state.header = header;
-        state.sum = header.sum();
         state.round += 1;
         state.entries.clear();
         (state.end, state.saved, state.copied, state.clear_next) = (0, 0, 0, self.clear_at);

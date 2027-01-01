@@ -232,13 +232,12 @@ fn a_log_that_wants_too_much() {
     // A right log whose only page is number four billion. Writing it there would make a file of 16 TiB.
     let (tree, _, _) = good();
     let mut log = good_log_header(&tree);
-    let before = crc32c(0, &log[..28]);
     let no = PageNo(u32::MAX - 1);
     let mut page = Page::default();
     page.seal(no);
     let mut entry =
         [&no.0.to_le_bytes()[..], &5u32.to_le_bytes(), &7u64.to_le_bytes(), &1u32.to_le_bytes()].concat();
-    entry.extend(crc32c(crc32c(before, &entry), &page.bytes()[..4]).to_le_bytes());
+    entry.extend(crc32c(crc32c(0, &entry), &page.bytes()[..4]).to_le_bytes());
     log.extend(entry);
     log.extend(page.bytes());
     assert_eq!(open(&tree, &log).err(), Some(Error::Damaged(PageNo(0))));

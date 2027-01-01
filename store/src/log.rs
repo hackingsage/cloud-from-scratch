@@ -5,7 +5,8 @@
 //! entry:  page number 4, pages of the store 4 (only in the last of a commit, otherwise 0), salt 8, entry 4, checksum 4, page 4096
 //! ```
 //!
-//! An entry's checksum goes on from the one before. So each depends on all before it, and the first one on the header.
+//! An entry is only right in this round of the log (salt), and only at this place (its number). So leftovers from earlier
+//! rounds are never taken for new ones.
 
 use crate::crc::crc32c;
 use crate::disk::File;
@@ -48,11 +49,6 @@ impl Header {
         bytes
     }
 
-    /// Where the chain of checksums begins
-    pub fn sum(&self) -> u32 {
-        crc32c(0, &self.bytes()[..28])
-    }
-
     pub fn read(file: &dyn File) -> io::Result<Option<Header>> {
         let mut bytes = [0; HEADER as usize];
         file.read_at(&mut bytes, 0)?;
@@ -76,48 +72,38 @@ fn place(entry: u64) -> u64 {
 }
 
 // ANCHOR: entry
-fn entry_header(
-    header: &Header,
-    entry: u64,
-    no: PageNo,
-    total: u32,
-    page: &Page,
-    before: u32,
-) -> [u8; ENTRY] {
+fn entry_header(header: &Header, entry: u64, no: PageNo, total: u32, page: &Page) -> [u8; ENTRY] {
     let mut bytes = [0; ENTRY];
     bytes[..4].copy_from_slice(&no.0.to_le_bytes());
     bytes[4..8].copy_from_slice(&total.to_le_bytes());
     bytes[8..16].copy_from_slice(&header.salt.to_le_bytes());
     bytes[16..20].copy_from_slice(&(entry as u32).to_le_bytes());
     // The page has a checksum of its own, so that one is enough here.
-    let sum = crc32c(crc32c(before, &bytes[..20]), &page.seal_found().to_le_bytes());
+    let sum = crc32c(crc32c(0, &bytes[..20]), &page.seal_found().to_le_bytes());
     bytes[20..].copy_from_slice(&sum.to_le_bytes());
     bytes
 }
 
-/// Writes one transaction behind the entry `end`. Returns the last checksum. Nothing is saved yet.
+/// Writes one transaction behind the entry `end`. Nothing is saved yet.
 pub fn append(
     file: &dyn File,
     header: &Header,
     end: u64,
-    mut sum: u32,
     pages: &[(PageNo, &Page)],
     total: u32,
-) -> io::Result<u32> {
+) -> io::Result<()> {
     let mut entry = end;
     for some in pages.chunks(AT_ONCE) {
         let (first, mut bytes) = (entry + 1, Vec::with_capacity(some.len() * (ENTRY + PAGE)));
         for (no, page) in some {
             entry += 1;
             let last = entry == end + pages.len() as u64;
-            let head = entry_header(header, entry, *no, if last { total } else { 0 }, page, sum);
-            sum = u32::from_le_bytes([head[20], head[21], head[22], head[23]]);
-            bytes.extend(head);
+            bytes.extend(entry_header(header, entry, *no, if last { total } else { 0 }, page));
             bytes.extend(page.bytes());
         }
         file.write_at(&bytes, place(first))?;
     }
-    Ok(sum)
+    Ok(())
 }
 // ANCHOR_END: entry
 
@@ -143,7 +129,6 @@ pub struct Found {
 /// Reads from the front up to the first entry that isn't right, and forgets what's behind the last commit.
 pub fn recover(file: &dyn File, header: &Header) -> io::Result<Found> {
     let (mut found, mut open) = (Found::default(), Vec::new());
-    let mut sum = header.sum();
     let mut bytes = vec![0; ENTRY + PAGE];
     for entry in 1.. {
         if file.read_at(&mut bytes, place(entry))? < bytes.len() {
@@ -153,11 +138,9 @@ pub fn recover(file: &dyn File, header: &Header) -> io::Result<Found> {
         page.bytes_mut().copy_from_slice(&bytes[ENTRY..]);
         let mut numbers = Bytes(&bytes);
         let (Some(no), Some(total)) = (numbers.u32().map(PageNo), numbers.u32()) else { break };
-        let right = entry_header(header, entry, no, total, &page, sum);
-        if right != bytes[..ENTRY] || !page.is_whole(no) {
+        if entry_header(header, entry, no, total, &page) != bytes[..ENTRY] || !page.is_whole(no) {
             break;
         }
-        sum = u32::from_le_bytes([right[20], right[21], right[22], right[23]]);
         open.push((no, entry));
         if total != 0 {
             found.pages.extend(open.drain(..)); // now it has really happened
