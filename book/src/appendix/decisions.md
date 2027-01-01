@@ -4,7 +4,7 @@ What we decided, what else was possible, and why. Newest first.
 
 | Decision | Instead of | Why |
 |---|---|---|
-| A TCP without I/O and without a clock | reading the card and the time inside of it | a million bad networks in four minutes, and each failure can be repeated |
+| A TCP without I/O and without a clock | reading the card and the time inside of it | a million bad networks in three minutes, and each failure can be repeated |
 | `Seq` has no `<` | one that compares by distance, as in smoltcp | nobody can use the wrong one by accident |
 | No SACK and no timestamps | what every large system has | half of the code would be about them. The price shows with losses, and the book measures it |
 | A private network with `unshare` | a card that root sets up | nothing to install, nothing can break, and all tests run next to each other |

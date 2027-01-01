@@ -80,12 +80,12 @@ Five rounds in random order, medians, in a Fedora VM on a Core Ultra 9 185H. The
 
 | | Ours | `smoltcp` | `simple.rs` | Linux | Linux with shortcuts |
 |---|---|---|---|---|---|
-| No loss | **657** | 445 | 28 | 1,710 | 7,868 |
-| 1% loss | **7.3** | 0.39 | 0.33 | 451 | 287 |
-| 5% loss | **0.55** | 0.04 | 0.07 | 10.1 | 7.9 |
-| No loss, 20 ms | 12.1 | 11.9 | 0.07 | 75 | 183 |
-| 1% loss, 20 ms | **0.80** | 0.09 | 0.05 | 1.0 | 1.3 |
-| 5% loss, 20 ms | **0.22** | 0.04 | 0.04 | 0.36 | 0.40 |
+| No loss | **662** | 456 | 30 | 1,740 | 7,833 |
+| 1% loss | **10.2** | 0.68 | 0.32 | 391 | 266 |
+| 5% loss | **0.37** | 0.03 | 0.06 | 10.0 | 8.7 |
+| No loss, 20 ms | 12.0 | 11.9 | 0.07 | 75 | 177 |
+| 1% loss, 20 ms | **0.61** | 0.16 | 0.06 | 1.2 | 2.4 |
+| 5% loss, 20 ms | **0.14** | 0.02 | 0.03 | 0.50 | 0.41 |
 
 Linux wins, by far. Where does it get that from?
 
@@ -96,20 +96,18 @@ Linux wins, by far. Where does it get that from?
 > [!IMPORTANT]
 > **Pause and predict**
 >
-> With 1% loss and no delay, we lose 99% of our speed, from 657 down to 7.3. Yet we find most losses without the clock. So where does the time go?
+> With 1% loss and no delay, we lose 98% of our speed, from 662 down to 10.2. Yet we find most losses without the clock. So where does the time go?
 
 *Most*, but not all. If the piece that we send again gets lost, too, or if there aren't enough segments behind it, only the clock helps. And it waits for at least 200 milliseconds, and twice as long each time when that isn't enough. At full speed, 200 milliseconds are the time for 130 megabytes. A handful of such pauses in a second, and nothing else matters any more.
-
-Before the repair in [chapter 5](loss.md), it was 12.5. The most likely reason (I haven't measured it alone): my first version forgot the doubled time too early, and on this line, where a round trip takes no time at all, that was even good. On a line that becomes slower, it was a disaster. The right rule costs something in the easy case.
 
 For small questions, we're not the fastest:
 
 | Microseconds, median | Ours | `smoltcp` | Linux |
 |---|---|---|---|
-| 64 bytes there and back | 42 | **33** | 33 |
-| Open, ask for a byte, close | 172 | **72** | 153 |
+| 64 bytes there and back | 43 | 33 | **31** |
+| Open, ask for a byte, close | 179 | **70** | 151 |
 
-In ours, a segment goes to the task that owns the card. It wakes the task of the connection, often on another processor. That one writes, and wakes the first one again. smoltcp does everything in one loop, on one thread. With one thread instead of four, ours needs 35 and 149 (`book/data/net-one-thread.txt`). So that explains the first line, but only a part of the second one. I haven't found the rest.
+In ours, a segment goes to the task that owns the card. It wakes the task of the connection, often on another processor. That one writes, and wakes the first one again. smoltcp does everything in one loop, on one thread. With one thread instead of four, ours needs 35 and 153 (`book/data/net-one-thread.txt`). So that explains the first line, but only a part of the second one. I haven't found the rest.
 
 > [!WARNING]
 > **Common mistake: reading such a table as a ranking**

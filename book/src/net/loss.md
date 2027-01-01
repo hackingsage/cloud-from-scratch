@@ -1,6 +1,6 @@
 # When Nothing Comes Back
 
-> **Source:** `net/src/timing.rs`, `net/src/connection.rs`, `net/tests/common/world.rs` · **You'll learn:** how long to wait before you send again, how to find a loss without waiting at all, and how to test a bad network a million times in four minutes, and what that doesn't prove.
+> **Source:** `net/src/timing.rs`, `net/src/connection.rs`, `net/tests/common/world.rs` · **You'll learn:** how long to wait before you send again, how to find a loss without waiting at all, and how to test a bad network a million times in three minutes, and what that doesn't prove.
 
 You've sent a segment, and there's no confirmation. Is the segment lost? Or the confirmation? Or is it just slow? You can't know. You can only send again. The question is: when?
 
@@ -81,10 +81,10 @@ Nothing is waited for. If the next event is 60 seconds away, we simply say that 
 `tests/bad_network.rs` puts two random programs on top: they write and read in pieces of any size, take breaks, close early, or don't read for a minute. Below, the network loses, doubles, damages and mixes up. Sometimes somebody pulls the cable.
 
 ```text
-1000000 networks from 20000000: 993854 good ends, 5292 broken off, 854 given up, 102713772756 bytes in 18357 simulated hours
+1000000 networks from 50000000: 993972 good ends, 5308 broken off, 720 given up, 102329210333 bytes in 18631 simulated hours
 ```
 
-That's two years of bad connections, in four minutes of real time. "Broken off" are those where a program did it on purpose. "Given up" are those where the cable was out, and then ten attempts in a row got lost, too.
+That's two years of bad connections, in three minutes of real time. "Broken off" are those where a program did it on purpose. "Given up" are those where the cable was out, and then ten attempts in a row got lost, too.
 
 And it was worth it. In the first run, among the first hundred seeds, it found two mistakes that all my hand-written tests had missed. You know one of them already from [chapter 3](hello.md).
 
@@ -108,6 +108,12 @@ So now, some programs send much more, and some write everything before they read
 
 Look for both in `confirmation` above and in `choose` in the [next chapter](pace.md). Each is a single condition.
 
+And then came the part that I like least. Everything was green, another million networks included, and a test against Linux failed once where it had no reason to. I ran it 400 times. In 20 of them, our side stopped sending, forever. **My own repair had done that.** If everything that had to be sent again was confirmed in the meantime, it said "I have nothing to send", and forgot that there was something *new*.
+
+The random test was blind again, in a new way. The world above asks both sides all the time: "and now?" A real program believes a "nothing", and goes to sleep. So now the world checks that whoever says "nothing" also means it. In addition, its machines are sometimes busy and look up late. Since then, it finds this bug at once.
+
+If a test fails once in a hundred runs, don't run it again and go on. Run it a hundred times.
+
 > [!WARNING]
 > **Common mistake: believing a large number**
 >
@@ -118,9 +124,9 @@ Look for both in `confirmation` above and in `choose` in the [next chapter](pace
 >
 > ```bash
 > BAD_NETWORK_SEEDS=100000 cargo test --release --test bad_network -- --nocapture
-> git apply tests/planted/missing-piece-refused.patch
+> git apply tests/planted/forgets-the-rest-after-a-loss.patch
 > cargo test --release --test bad_network
-> git apply -R tests/planted/missing-piece-refused.patch
+> git apply -R tests/planted/forgets-the-rest-after-a-loss.patch
 > ```
 
 > [!NOTE]

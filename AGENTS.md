@@ -33,7 +33,7 @@ cd runtime && RUSTFLAGS="--cfg every_order" cargo test --release --lib every_ord
 bash runtime/tests/real.sh HYPER_SERVER LIBALLOC DEBUG                        # three programs that must be built first, see its head; 2 minutes
 bash runtime/tests/plant.sh ~/cloud-build/runtime-plant                       # after changes in runtime/; some 20 minutes
 cd net && cargo test --release && cargo fmt --check && cargo clippy --all-targets   # a minute; needs curl, ping, tc and tcpdump, and no root
-bash net/tests/plant.sh ~/cloud-build/net-plant                               # after changes in net/; some 15 minutes
+bash net/tests/plant.sh ~/cloud-build/net-plant                               # after changes in net/; some 18 minutes
 gcc -std=gnu11 -Wall -o /tmp/c book/code/just_enough.c && /tmp/c
 python3 book/check_links.py && mdbook build book
 ```

@@ -161,10 +161,10 @@ curl http://10.7.0.2/
 |---|---|
 | Against Linux's own TCP | 100 MB with every byte right, 100 downloads at once, and all of it again with lost, doubled, damaged and reordered packets |
 | The whole stack | `hyper` on this TCP, on the runtime from project 3 |
-| A million bad networks | two random programs on a random network, 18,357 simulated hours in four minutes. 854 connections gave up, 5,292 were broken off by a program, and in all others, every byte arrived once and in order |
-| Next to smoltcp | behind the same card, 657 against 445 MiB per second, and with 1% loss 7.3 against 0.39. Opening a connection takes 2.4 times as long |
-| Next to Linux | Linux is 3 to 15 times as fast without loss, and with 1% loss up to 60 times. [Why](https://hackingsage.github.io/cloud-from-scratch/net/server.html) |
-| Tests | two connections in memory with a clock of their own, 21 tests with Linux on the other side, and 31 planted mistakes, each caught by the test that's meant for it |
+| A million bad networks | two random programs on a random network, 18,631 simulated hours in three minutes. 720 connections gave up, 5,308 were broken off by a program, and in all others, every byte arrived once and in order |
+| Next to smoltcp | behind the same card, 662 against 456 MiB per second, and with 1% loss 10.2 against 0.68. Opening a connection takes 2.6 times as long |
+| Next to Linux | Linux is 3 to 15 times as fast without loss, and with 1% loss up to 40 times. [Why](https://hackingsage.github.io/cloud-from-scratch/net/server.html) |
+| Tests | two connections in memory with a clock of their own, 21 tests with Linux on the other side, and 32 planted mistakes, each caught by the test that's meant for it |
 
 It has no IPv6, no SACK and no timestamps. It needs Linux on x86-64, Rust 1.100, and for the tests `curl`, `ping`, `tc` and `tcpdump`.
 [All numbers](book/data/net-bench.txt), measured in a Fedora VM on a Core Ultra 9 185H. For real work, take your kernel's TCP, or smoltcp on small devices.
