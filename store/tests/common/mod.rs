@@ -25,7 +25,9 @@ pub fn within<T>(seconds: u64, f: impl FnOnce() -> T) -> T {
 
 /// An empty folder for this test. It stays afterwards, so that one can look at it.
 pub fn fresh(name: &str) -> PathBuf {
-    let path = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join(name);
+    // STORE_TMP: to run the same test several times next to each other
+    let all = std::env::var("STORE_TMP").unwrap_or(env!("CARGO_TARGET_TMPDIR").into());
+    let path = PathBuf::from(all).join(name);
     let _ = std::fs::remove_dir_all(&path);
     std::fs::create_dir_all(&path).unwrap();
     path
