@@ -209,6 +209,12 @@ impl State {
         if at + data.len() > self.now.len() {
             self.resize(at + data.len());
         }
+        // If saving the length has failed, writing there again brings it back: no data without the length for it.
+        let known =
+            self.lengths.last().map_or(self.saved.len(), |l| if l.lost { self.saved.len() } else { l.what });
+        if at + data.len() > known {
+            self.lengths.push(Version { what: at + data.len(), lost: false });
+        }
         self.now[at..at + data.len()].copy_from_slice(data);
         for block in at / BLOCK..=(at + data.len() - 1) / BLOCK {
             let end = ((block + 1) * BLOCK).min(self.now.len());

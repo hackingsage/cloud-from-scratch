@@ -5,6 +5,8 @@ use std::path::PathBuf;
 use std::sync::mpsc;
 use std::time::Duration;
 
+/// Not too short: if something else writes a lot, a single save can take 30 seconds (measured with btrfs).
+///
 /// Two threads that wait for each other look like a program that hangs. So no test with threads may run without a limit.
 pub fn within<T>(seconds: u64, f: impl FnOnce() -> T) -> T {
     let (done, wait) = mpsc::channel::<()>();

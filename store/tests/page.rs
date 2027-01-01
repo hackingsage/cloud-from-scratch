@@ -167,3 +167,19 @@ fn the_disk_gets_full() {
     assert_eq!(file.write_at(b"5678", 4).unwrap_err().kind(), ErrorKind::StorageFull);
     assert_eq!(power.bytes("f"), b"123456");
 }
+
+#[test]
+fn written_again_is_saved() {
+    for seed in 0..100 {
+        let power = Power::new();
+        let file = power.open("f").unwrap();
+        power.save_folder().unwrap();
+        power.fail_save(0);
+        file.write_at(&[1; 1500], 0).unwrap();
+        assert!(file.save().is_err());
+        file.write_at(&[1; 1000], 0).unwrap();
+        file.write_at(&[1; 500], 1000).unwrap();
+        file.save().unwrap();
+        assert_eq!(power.after_the_cut(&mut Dice::new(seed)).bytes("f"), [1; 1500]);
+    }
+}
