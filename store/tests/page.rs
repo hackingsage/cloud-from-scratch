@@ -183,3 +183,22 @@ fn written_again_is_saved() {
         assert_eq!(power.after_the_cut(&mut Dice::new(seed)).bytes("f"), [1; 1500]);
     }
 }
+
+#[test]
+fn a_cut_doesnt_come_back() {
+    for seed in 0..100 {
+        let power = Power::new();
+        let file = power.open("f").unwrap();
+        power.save_folder().unwrap();
+        file.write_at(&[1; 9000], 0).unwrap();
+        file.save().unwrap();
+        file.cut(10).unwrap();
+        file.write_at(&[2; 2000], 10).unwrap();
+        power.fail_save(0);
+        assert!(file.save().is_err());
+        let now = power.bytes("f");
+        file.write_at(&now, 0).unwrap();
+        file.save().unwrap();
+        assert!(power.after_the_cut(&mut Dice::new(seed)).bytes("f").starts_with(&now), "seed {seed}");
+    }
+}

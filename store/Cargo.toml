@@ -7,3 +7,4 @@ license = "MIT"
 description = "A small storage engine with a B+tree and a write-ahead log, made for learning"
 
 [dependencies]
+runtime = { path = "../runtime" } # only for the server

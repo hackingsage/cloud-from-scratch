@@ -18,13 +18,14 @@
 #![forbid(unsafe_code)]
 
 pub mod check;
-mod crc;
+pub mod crc;
 pub mod disk;
 pub mod error;
 mod log;
 mod node;
 pub mod page;
 mod pages;
+pub mod resp;
 pub mod simple;
 mod store;
 pub mod tree;

@@ -228,14 +228,18 @@ impl State {
             self.saved.resize(length.what, 0);
             self.lengths.clear();
         }
+        let mut far = 0;
         self.blocks.retain(|at, versions| {
             let Some(Version { what, lost: false }) = versions.last() else { return true };
             let end = (at * BLOCK + what.len()).min(self.saved.len());
             if at * BLOCK < end {
                 self.saved[at * BLOCK..end].copy_from_slice(&what[..end - at * BLOCK]);
             }
+            far = end;
             false
         });
+        // The disk has data up to here. So a shorter length from before, which couldn't be saved, won't come back.
+        self.lengths.retain(|l| l.what >= far);
     }
 }
 

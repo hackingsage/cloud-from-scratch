@@ -182,14 +182,15 @@ fn the_sum_never_changes() {
             .for_each(|n| _ = tx.set(&key(n), &[&100u64.to_le_bytes()[..], &[7; 300]].concat()).unwrap());
         tx.commit().unwrap();
         let amount = |v: Vec<u8>| u64::from_le_bytes(v[..8].try_into().unwrap());
-        let end = Instant::now() + Duration::from_secs(5);
         let (moves, looks) = (AtomicU64::new(0), AtomicU64::new(0));
+        // Not for so many seconds: if something else writes a lot, the disk may do nothing for half a minute.
+        let goes_on = || moves.load(SeqCst) < 3000 || looks.load(SeqCst) < 3000;
         thread::scope(|s| {
             for t in 0..4 {
-                let (store, moves, looks) = (&store, &moves, &looks);
+                let (store, moves, looks, goes_on) = (&store, &moves, &looks, &goes_on);
                 s.spawn(move || {
                     let mut dice = Dice::new(t);
-                    while Instant::now() < end {
+                    while goes_on() {
                         let (from, to) = (key(dice.below(ACCOUNTS)), key(dice.below(ACCOUNTS)));
                         let mut tx = store.write().unwrap();
                         let (has, value) = {
@@ -209,7 +210,7 @@ fn the_sum_never_changes() {
                     }
                 });
                 s.spawn(move || {
-                    while Instant::now() < end {
+                    while goes_on() {
                         let view = store.read().unwrap();
                         let all: Vec<_> = view.range(..).map(|e| amount(e.unwrap().1)).collect();
                         assert_eq!((all.len(), all.iter().sum::<u64>()), (ACCOUNTS, ACCOUNTS as u64 * 100));
@@ -219,7 +220,6 @@ fn the_sum_never_changes() {
             }
         });
         println!("{} moves, {} looks", moves.load(SeqCst), looks.load(SeqCst));
-        assert!(moves.load(SeqCst) > 50 && looks.load(SeqCst) > 50);
         check::store(&store.read().unwrap()).unwrap();
     })
 }

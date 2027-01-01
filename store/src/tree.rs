@@ -182,7 +182,8 @@ fn put_or_split(
     let larger = |at: &usize| node::size(&cells[..*at]).max(node::size(&cells[*at..]));
     let at = match last {
         true => cells.len() - if leaf { 1 } else { 2 },
-        false => (1..cells.len() - 1).min_by_key(larger).unwrap_or(1),
+        // (A branch needs one more, because its key in the middle moves up.)
+        false => (1..cells.len() - !leaf as usize).min_by_key(larger).unwrap_or(1),
     };
     let right = pages.take()?;
     pages.put(no, node::write(leaf, first, &cells[..at]))?;

@@ -159,6 +159,10 @@ pub fn open(disk: &dyn Disk, name: &str, options: &Options) -> Result<(Shared, b
     let found = log::recover(&*log, &header)?;
     // Without the tree's file, the log must have every page. And if page 0 is damaged there, the log must have that one.
     let in_log = |no: u32| found.pages.contains_key(&PageNo(no));
+    // Somebody may have made this log to do harm: writing page four billion makes a file of 16 TiB.
+    if found.pages.keys().any(|no| no.0 >= found.total) {
+        return Err(Error::Damaged(PageNo(0)));
+    }
     if empty && (header.again || !(0..found.total).all(in_log)) || !empty && in_tree.is_none() && !in_log(0) {
         return Err(Error::Damaged(PageNo(0)));
     }
@@ -179,6 +183,10 @@ pub fn open(disk: &dyn Disk, name: &str, options: &Options) -> Result<(Shared, b
         true => Head { name: header.name, total: 1, root: PageNo(0), free: PageNo(0), keys: 0 },
         false => page_in(&*tree, PageNo(0))?.and_then(|p| Head::read(&p)).ok_or(Error::Damaged(PageNo(0)))?,
     };
+    // Every page was written at least once. So the file is never too short, and nobody has to believe a wrong number.
+    if !new && tree.length()? < head.total as u64 * PAGE as u64 {
+        return Err(Error::Damaged(PageNo(0)));
+    }
     let state = State {
         header,
         sum: header.sum(),

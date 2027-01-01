@@ -155,15 +155,25 @@ impl Tx {
     /// `true`: the key is new.
     pub fn set(&mut self, key: &[u8], value: &[u8]) -> Result<bool, Error> {
         let new = self.change(|tx, root| tree::set(tx, root, key, value))?;
-        self.head.keys += new as u64;
+        self.count(|keys| keys.checked_add(new as u64))?;
         Ok(new)
     }
 
     /// Was there something?
     pub fn remove(&mut self, key: &[u8]) -> Result<bool, Error> {
         let gone = self.change(|tx, root| tree::remove(tx, root, key))?;
-        self.head.keys -= gone as u64;
+        self.count(|keys| keys.checked_sub(gone as u64))?;
         Ok(gone)
+    }
+
+    /// If the number of keys was wrong before, it may run over.
+    fn count(&mut self, f: impl FnOnce(u64) -> Option<u64>) -> Result<(), Error> {
+        let Some(keys) = f(self.head.keys) else {
+            self.failed = Some(Error::Damaged(PageNo(0)));
+            return Err(Error::Damaged(PageNo(0)));
+        };
+        self.head.keys = keys;
+        Ok(())
     }
 
     fn change(&mut self, f: impl FnOnce(&mut Tx, &mut PageNo) -> Result<bool, Error>) -> Result<bool, Error> {
