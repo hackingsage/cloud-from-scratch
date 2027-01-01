@@ -65,7 +65,7 @@ jobs:
       - uses: actions/checkout@v5
       - run: |
           sudo apt-get update
-          sudo apt-get install -y curl iproute2 iputils-ping tcpdump "linux-modules-extra-$(uname -r)"
+          sudo apt-get install -y curl iproute2 iputils-ping tcpdump
           sudo modprobe -a tun ifb sch_netem act_mirred cls_u32
       - run: rustup toolchain install 1.100 --profile minimal --component rustfmt,clippy && rustup default 1.100
       - run: cargo fmt --check && cargo clippy --all-targets -- -D warnings && cargo test --release
