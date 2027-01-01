@@ -14,7 +14,7 @@ Each sender keeps a second limit of its own, the **congestion window**. It's not
 {{#include ../../../net/src/congestion.rs:confirmed}}
 ```
 
-- **Begin** with ten segments. For each confirmed byte, one more byte is allowed. So the window *doubles* with each round trip. That's called *slow start*, although it's anything but slow. It's only slow compared with sending everything at once, which is what they did before 1986.
+- **Begin** with ten segments. For each confirmed byte, one more byte is allowed. So the window *doubles* with each round trip. That's called *slow start*, although it's anything but slow. It's only slow compared with sending everything at once, which is what they did until the collapse.
 - **A loss** means: too much. Go down to half, and from now on grow by only one segment for each round trip.
 - **Nothing comes back at all**: begin again with one segment.
 

@@ -1,0 +1,24 @@
+# 2027-01-01 17:52, Intel(R) Core(TM) Ultra 9 185H, 8 virtual processors, Linux 7.3.6-200.fc44.x86_64, in a VM
+# 5 rounds; load before: 0.42. Loss is in each direction, delay is there and back
+# round what server loss_% delay_ms: MiB per second, or median and slowest 1% in microseconds
+1 question ours 0 0: 34.600 75.100
+1 download ours 0 0: 614.819
+1 connect ours 0 0: 145.700 263.800
+2 question ours 0 0: 34.700 74.400
+2 connect ours 0 0: 148.600 277.500
+2 download ours 0 0: 593.604
+3 download ours 0 0: 608.526
+3 question ours 0 0: 35.400 72.200
+3 connect ours 0 0: 148.600 292.600
+4 connect ours 0 0: 148.600 300.100
+4 download ours 0 0: 580.939
+4 question ours 0 0: 38.300 80.900
+5 download ours 0 0: 586.305
+5 question ours 0 0: 37.800 77.100
+5 connect ours 0 0: 156.200 276.700
+
+# medians (lowest to highest). Downloads in MiB per second
+ 0% loss,  0 ms  ours                593.60 (580.94 to 614.82)
+# microseconds: median, and slowest 1%
+question  ours                 35.4     75.1 (median from 34.6 to 38.3)
+connect   ours                148.6    277.5 (median from 145.7 to 156.2)

@@ -81,7 +81,9 @@ The program is slow, or it's asleep. Our buffer fills up, and the window that we
 
 They wait for space. We wait for data. Both forever. If you've read Part III, you know it: **it's a lost wakeup**, only with a network in between. A segment with data would be sent again until it's confirmed. A confirmation isn't confirmed, or there would be no end to it.
 
-So whoever waits for space must *ask*, now and then. It sends one byte more than it's allowed to. The answer says how much space there is. It waits longer and longer between the questions, and never gives up as long as there's an answer. That's called a *zero window probe*.
+So whoever waits for space must *ask*, now and then. The answer says how much space there is. It waits longer and longer between the questions, and never gives up as long as there's an answer. That's called a *zero window probe*.
+
+But how do you ask, if there's no such thing as a question in TCP? You say something that's *wrong*, because everybody must answer that. I sent one byte more than allowed, as the oldest standard proposes. It worked, all tests were green, and it was a bug that you'll meet again in [the next chapter](loss.md): that byte has a number, and from then on, all our numbers were one too high for the other side. Linux sends an *old* number without any data. Now we do, too.
 
 There's a second trap. A program reads 100 bytes, and we announce: space for 100 bytes! They send a segment with 100 bytes. With its 54 bytes of headers. And again. That's the *silly window syndrome*, and that's really its name. We only talk about new space if it's worth it:
 

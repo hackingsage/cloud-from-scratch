@@ -60,6 +60,8 @@ The second is about strangers. Anybody can send a packet that claims to be from 
 {{#include ../../../net/src/host.rs:first_number}}
 ```
 
+The clock makes 250,000 numbers in a second. A connection with more than 250 KB per second overtakes it easily. So if a new connection takes the place of an old one that we still remember, it also begins behind the last number of that one.
+
 Our simple first TCP begins with 1000 each time. It says so in the code.
 
 ## The states

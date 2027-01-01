@@ -72,9 +72,12 @@ python3 book/check_links.py && mdbook build book
 - **Nothing in `net/src/wire/` indexes into bytes from outside.** `Reader` gives `None` instead.
 - **A connection never looks at a clock and never does I/O.** Everything that needs the time gets `now`. `tests/common/world.rs` depends on it.
 - **A window that was promised is never taken back** (`edge`), and the first missing piece is never refused, however full the inbox is.
-- **Whoever waits for space must ask for it now and then.** The message "I have space again" can get lost.
-- **A closed connection still has unread data.** Only the program may throw it away.
-- **Reading is no news** (`Host::with`). Otherwise, a waiting reader wakes itself forever.
+- **Whoever waits for space must ask for it now and then**, with an old number and no data. The message "I have space again" can get lost.
+- **Never send a number that they haven't allowed**, in no way, also not in a repeated segment. They'd throw away all our confirmations from then on.
+- **A new confirmation always brings a new window**, also in a segment with a lower number that only fills a gap.
+- **Only a new measurement ends the doubling** of the waiting time, a confirmation doesn't.
+- **A closed connection still has unread data.** Only the program may throw it away. But its ports are free for a new one.
+- **Reading is no news, and neither is a look at a connection that has nothing to send** (`settle`). Otherwise, whoever waits wakes itself forever.
 - **Tests that need a network run inside of `in_network`**, each in one of its own. `NET_SUDO=1` for machines that don't allow that to normal users.
 - **`functions_at` differs from GDB on purpose** in 3.6% of the addresses in mimalloc. Its comment says why.
 - **Fedora's mimalloc package doesn't replace `malloc`.** `bench/run.py` stops if an allocator isn't really in use. Keep that check.

@@ -33,7 +33,7 @@ Our program takes over the other end of the card:
 {{#include ../../../net/src/card.rs:open}}
 ```
 
-It's one of the two places in this part with `unsafe`: an `ioctl`, one of those old system calls that can mean anything.
+It's one of the few places in this part with `unsafe`: an `ioctl`, one of those old system calls that can mean anything.
 
 ## A frame
 
@@ -81,7 +81,7 @@ It asks everybody. That's **ARP**, and that's the frame above. The rest of it sa
 
 Nothing. ARP is from 1982, and everybody in a network trusted everybody. It's called *ARP spoofing*, and it's the reason why you shouldn't trust a network just because you're in it. Encryption helps, because the wrong machine can't read what it gets.
 
-We can at least not make it too easy. Our `Host` only believes an answer if it has asked. It remembers 256 neighbours at most, so that nobody can fill its memory, and it forgets them after a minute.
+We can at least not make it too easy. Our `Host` only believes an *answer* if it has asked. But whoever *asks* also says who they are, we believe that as well, and it can be just as false. That's how ARP is meant. It remembers 256 neighbours at most, so that nobody can fill its memory, and it forgets them after a minute.
 
 ## Try it with ping
 

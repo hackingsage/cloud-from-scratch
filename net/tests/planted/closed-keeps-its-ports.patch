@@ -6,7 +6,7 @@ caught by: connects_again_while_the_program_holds_the_old_one
                  self.connections.remove(&id);
              }
 -            if self.by_ends.get(&ends) == Some(&id) {
-+            if entry.place == Place::Nobody && self.by_ends.get(&ends) == Some(&id) {
++            if !self.connections.contains_key(&id) && self.by_ends.get(&ends) == Some(&id) {
                  self.by_ends.remove(&ends);
              }
          }

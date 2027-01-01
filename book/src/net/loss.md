@@ -1,6 +1,6 @@
 # When Nothing Comes Back
 
-> **Source:** `net/src/timing.rs`, `net/src/connection.rs`, `net/tests/common/world.rs` · **You'll learn:** how long to wait before you send again, how to find a loss without waiting at all, and how to test a bad network a million times in two minutes.
+> **Source:** `net/src/timing.rs`, `net/src/connection.rs`, `net/tests/common/world.rs` · **You'll learn:** how long to wait before you send again, how to find a loss without waiting at all, and how to test a bad network a million times in four minutes, and what that doesn't prove.
 
 You've sent a segment, and there's no confirmation. Is the segment lost? Or the confirmation? Or is it just slow? You can't know. You can only send again. The question is: when?
 
@@ -28,7 +28,9 @@ There's a trap in "measure". We send a segment, nothing comes, we send it again,
 >
 > Suppose you always take the second one. The first one wasn't lost at all, only slow: its confirmation arrives a millisecond after you've sent the second one. What do you learn?
 
-"A round trip takes one millisecond." So next time, you wait far too short, and send everything twice, and learn the same again. The way out is simple: whatever was sent twice isn't measured (Karn's algorithm).
+"A round trip takes one millisecond." So next time, you wait far too short, and send everything twice, and learn the same again. The way out is simple: whatever was sent twice isn't measured.
+
+That's only half of it, though, and the other half is easy to forget. I did. Suppose the way really becomes longer: your phone goes from Wi-Fi to a slow mobile network, and a round trip takes 600 milliseconds now. We wait for 200. So everything is sent twice, and *nothing is ever measured again*. My version also threw away the doubled time with each new confirmation, so it went on flooding the slow network forever. In a test of 60 seconds, 435 KB arrived. So: **keep the doubled time until something that was sent only once has been measured.** With that, it was 6.9 MB. Both halves together are called *Karn's algorithm*.
 
 ## Without waiting at all
 
@@ -79,12 +81,37 @@ Nothing is waited for. If the next event is 60 seconds away, we simply say that 
 `tests/bad_network.rs` puts two random programs on top: they write and read in pieces of any size, take breaks, close early, or don't read for a minute. Below, the network loses, doubles, damages and mixes up. Sometimes somebody pulls the cable.
 
 ```text
-1000000 networks from 1000: 993951 good ends, 5336 broken off, 713 given up, 25965592139 bytes in 17175 simulated hours
+1000000 networks from 20000000: 993854 good ends, 5292 broken off, 854 given up, 102713772756 bytes in 18357 simulated hours
 ```
 
-That's nearly two years of bad connections, in two minutes of real time. "Broken off" are those where a program did it on purpose. "Given up" are those where the cable was out, and then ten attempts in a row got lost, too.
+That's two years of bad connections, in four minutes of real time. "Broken off" are those where a program did it on purpose. "Given up" are those where the cable was out, and then ten attempts in a row got lost, too.
 
 And it was worth it. In the first run, among the first hundred seeds, it found two mistakes that all my hand-written tests had missed. You know one of them already from [chapter 3](hello.md).
+
+## What a million networks didn't find
+
+After a million good runs, I was sure. Then somebody else read the code, and found a connection that stood still for half an hour **on a perfect network**. Both sides had sent so much that neither had space left. Then one of them read everything, and got... almost nothing.
+
+You know the first half of the reason: that one byte too much. Here's the second. A segment whose number is too high is thrown away, *with everything in it*. Also with "I've received your bytes", and "I have space again". Both sides were alive, both were talking, and neither listened to the other.
+
+> [!IMPORTANT]
+> **Pause and predict**
+>
+> Two random programs, a million times. Why didn't they ever do this?
+
+They sent at most 256 KiB, and that's exactly what fits. So the space never ran out on both sides. And even if it had: my only time limit was five simulated *hours*. Half an hour on a perfect network didn't look like a mistake to anybody.
+
+So now, some programs send much more, and some write everything before they read anything, as many real ones do. And if nothing gets lost, there's a strict limit. With that, the test found the bug within 500 runs. Then I fixed it, and it found *another two* with the same effect, which nobody had seen:
+
+- The segment that fills a gap has a lower number than those behind it. I took it for an old one, and ignored what it said about space.
+- When we sent a lost segment again, we filled it up to its full size, even if they had allowed less.
+
+Look for both in `confirmation` above and in `choose` in the [next chapter](pace.md). Each is a single condition.
+
+> [!WARNING]
+> **Common mistake: believing a large number**
+>
+> "A million random tests" sounds like proof. It only says: *in the cases that the dice can reach, nothing happened that the test would call a mistake.* So ask two questions of every random test. Which cases can it never produce? And what could go wrong without it noticing? The easiest way to an answer is to plant a mistake, and see whether it's found.
 
 > [!TIP]
 > **Try it**
@@ -99,7 +126,7 @@ And it was worth it. In the first run, among the first hundred seeds, it found t
 > [!NOTE]
 > **What could be different**
 >
-> - **Timestamps.** Both sides put the time into each segment, and get it back. Then you can measure what was sent twice, too. We don't offer that, and I've seen what it costs: with 20% loss, *Linux* sometimes needed more than a minute to send us 100 KB. After a loss it couldn't measure any more, and kept its doubled waiting time. I saw it wait for five seconds between two attempts. Our own side needed 1 to 21 seconds for the same.
+> - **Timestamps.** Both sides put the time into each segment, and get it back. Then you can measure what was sent twice, too. We don't offer that, and I've seen what it costs: with 20% loss, *Linux* sometimes needed more than a minute to send us 100 KB. After several losses in a row, nothing was sent only once, so it couldn't measure any more, and kept its doubled waiting time. I saw it wait for five seconds between two attempts. That isn't a mistake, it's Karn's second half, and ours does the same.
 > - **Time instead of counting.** Newer systems (RACK) don't count to three. They say: "something that I sent *later* was confirmed a while ago, so this one is lost". That also works if packets are often mixed up.
 
 ## Exercises
