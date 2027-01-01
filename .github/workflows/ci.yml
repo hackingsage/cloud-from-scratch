@@ -72,6 +72,19 @@ jobs:
         working-directory: net
       - run: cargo build --release --manifest-path net/bench/Cargo.toml # only that it compiles
 
+  store:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+      - run: sudo apt-get update && sudo apt-get install -y redis-tools
+      - run: rustup toolchain install 1.100 --profile minimal --component rustfmt,clippy && rustup default 1.100
+      - run: cargo fmt --check && cargo clippy --all-targets -- -D warnings && cargo test --release
+        working-directory: store
+      - run: cargo test --test strange # in debug mode, which finds numbers that run over
+        working-directory: store
+      - run: cargo build --release --manifest-path store/bench/Cargo.toml # only that it compiles
+
   book:
     runs-on: ubuntu-latest
     steps:

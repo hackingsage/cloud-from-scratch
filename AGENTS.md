@@ -34,6 +34,9 @@ bash runtime/tests/real.sh HYPER_SERVER LIBALLOC DEBUG                        # 
 bash runtime/tests/plant.sh ~/cloud-build/runtime-plant                       # after changes in runtime/; some 20 minutes
 cd net && cargo test --release && cargo fmt --check && cargo clippy --all-targets   # a minute; needs curl, ping, tc and tcpdump, and no root
 bash net/tests/plant.sh ~/cloud-build/net-plant                               # after changes in net/; some 18 minutes
+cd store && cargo test --release && cargo test --test strange && cargo fmt --check && cargo clippy --all-targets   # needs redis-cli
+cd store && STORE_SEEDS=1000000 cargo test --release --test power             # after changes in log.rs or pages.rs; 3 minutes
+bash store/tests/plant.sh ~/cloud-build/store-plant                           # after changes in store/; @@PLANT@@ minutes
 gcc -std=gnu11 -Wall -o /tmp/c book/code/just_enough.c && /tmp/c
 python3 book/check_links.py && mdbook build book
 ```
@@ -79,6 +82,16 @@ python3 book/check_links.py && mdbook build book
 - **A closed connection still has unread data.** Only the program may throw it away. But its ports are free for a new one.
 - **Reading is no news, and neither is a look at a connection that has nothing to send** (`settle`). Otherwise, whoever waits wakes itself forever.
 - **Tests that need a network run inside of `in_network`**, each in one of its own. `NET_SUDO=1` for machines that don't allow that to normal users.
+- **In `store/`, nothing is confirmed or shown to a reader before the disk has it**, also not what was found when opening. Opening writes the log
+  once more before it saves it: after an error, Linux says "saved" without having saved.
+- **The order of saving in `pages.rs` is the whole point** (table in the book, `store/log.md`). Each `save` there is needed, also if all tests stay
+  green without it. Then a test is missing.
+- **After any error while writing or saving, the store takes no more writes.** Never try again.
+- **Clearing copies nothing that's newer than the oldest view**, and the log begins again only if nobody needs it. Whoever reads an entry holds
+  `entries`.
+- **All files go through `disk.rs`.** Otherwise, `tests/power.rs` can't cut the power.
+- **If a power cut test fails, look first whether the simulated disk did something that a real one can't.** That was the case three times.
+- **A single `fdatasync` can take 30 seconds** if something else writes a lot. So time limits in tests are in minutes.
 - **`functions_at` differs from GDB on purpose** in 3.6% of the addresses in mimalloc. Its comment says why.
 - **Fedora's mimalloc package doesn't replace `malloc`.** `bench/run.py` stops if an allocator isn't really in use. Keep that check.
 
