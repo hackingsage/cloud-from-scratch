@@ -257,6 +257,9 @@ impl File for Handle {
     }
 
     fn write_at(&self, data: &[u8], at: u64) -> io::Result<()> {
+        if at > 1 << 30 {
+            return Err(io::ErrorKind::FileTooLarge.into()); // it's only memory
+        }
         let fits = {
             let mut inner = self.power.lock();
             let fits = inner.space.map_or(data.len(), |s| data.len().min(s as usize));

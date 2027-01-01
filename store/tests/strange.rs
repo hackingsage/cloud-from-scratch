@@ -318,3 +318,31 @@ fn entries_larger_than_ours() {
         }
     }
 }
+
+#[test]
+fn the_same_child_twice() {
+    // Each page is right by itself. But both children of the root are the same leaf. With 30 such levels below each other,
+    // walking through a tree with a single key would take a billion steps.
+    let mut tree = by_hand(1, &[cell(b"a", b"1")]);
+    let leaf = tree[PAGE..].to_vec();
+    let mut second = Page::default();
+    second.bytes_mut().copy_from_slice(&leaf);
+    second.seal(PageNo(2));
+    let mut root = Page::default();
+    let bytes = root.bytes_mut();
+    (bytes[4], bytes[6], bytes[8]) = (2, 1, 2); // a branch with one key, and its first child is page 2
+    let entry = [&1u16.to_le_bytes()[..], &2u32.to_le_bytes(), b"m"].concat(); // and the other one as well
+    bytes[PAGE - entry.len()..].copy_from_slice(&entry);
+    bytes[16..18].copy_from_slice(&((PAGE - entry.len()) as u16).to_le_bytes());
+    root.seal(PageNo(1));
+    let mut head = Page::default();
+    head.bytes_mut().copy_from_slice(&tree[..PAGE]);
+    head.bytes_mut()[28] = 3;
+    head.seal(PageNo(0));
+    tree = [&head.bytes()[..], root.bytes(), second.bytes()].concat();
+    let store = open(&tree, &good_log_header(&tree)).unwrap();
+    let view = store.read().unwrap();
+    let all: Vec<_> = view.range(..).collect();
+    assert_eq!(all, [Ok((b"a".to_vec(), b"1".to_vec())), Err(Error::Damaged(PageNo(2)))]);
+    assert!(check::store(&view).is_err());
+}
