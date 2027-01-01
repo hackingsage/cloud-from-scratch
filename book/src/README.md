@@ -16,7 +16,7 @@ You can read basic Rust and Go. You've heard of processes, threads and TCP, perh
 | II | Debugger | Rust | **built** |
 | III | Async runtime | Rust | **built** |
 | IV | TCP/IP stack | Rust | **built** |
-| V | Storage engine | Rust | planned |
+| V | Storage engine | Rust | **built** |
 | VI | Container runtime | Go | planned |
 | VII | eBPF tracer | C and Go | planned |
 | VIII | Tiny virtual machine | Rust | planned |

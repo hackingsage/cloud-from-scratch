@@ -24,6 +24,14 @@ Short, on purpose. Each of these is worth your evening.
 - Dan Kegel: [*The C10K problem*](http://www.kegel.com/c10k.html) (from 1999 on). How it all began, with 10,000 connections.
 - `man 7 epoll`, above all the questions and answers at the end.
 
+## Databases
+
+- Alex Petrov: *Database Internals*. Half of it is about exactly this part: B-trees, logs, recovery.
+- [How SQLite is tested](https://www.sqlite.org/testing.html), and [its description of the log](https://www.sqlite.org/wal.html) and [of the file format](https://www.sqlite.org/fileformat2.html). Short, precise, and honest.
+- Dan Luu: [Files are hard](https://danluu.com/file-consistency/). How many ways there are to lose data with a simple file.
+- Pillai and others: *All File Systems Are Not Created Equal* (2014). They tried all power cuts for eleven known programs.
+- PostgreSQL's page about [fsync errors](https://wiki.postgresql.org/wiki/Fsync_Errors), the story of 2018.
+
 ## TCP/IP
 
 - [RFC 9293](https://www.rfc-editor.org/rfc/rfc9293): TCP, the standard, rewritten in 2022. Chapter 3.10 says for each state what to do with each segment. That's what we followed.

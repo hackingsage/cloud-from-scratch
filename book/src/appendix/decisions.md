@@ -4,6 +4,11 @@ What we decided, what else was possible, and why. Newest first.
 
 | Decision | Instead of | Why |
 |---|---|---|
+| Whole pages in the log | descriptions of the changes, as in PostgreSQL | recovery is a copy that may be repeated, also after another power cut. The price is 4 KiB for each small change |
+| A tree with a log | pages that are never written over (LMDB), or sorted files (RocksDB) | logs and recovery are the heart of PostgreSQL and SQLite, and what one is asked about |
+| A page is always written anew | moving bytes around inside of it | much less code, and the whole page goes into the log anyway |
+| After an error while saving, no more writes | trying again | Linux reports the error once, and then says that all is well, without the data |
+| A checksum with the page's number | none, as in SQLite | damage, and a page at the wrong place, are errors and not wrong data |
 | A TCP without I/O and without a clock | reading the card and the time inside of it | a million bad networks in three minutes, and each failure can be repeated |
 | `Seq` has no `<` | one that compares by distance, as in smoltcp | nobody can use the wrong one by accident |
 | No SACK and no timestamps | what every large system has | half of the code would be about them. The price shows with losses, and the book measures it |

@@ -53,6 +53,17 @@
 - [A Real Server](net/server.md)
 - [The Real One: smoltcp](net/the-real-one.md)
 
+# Part V: The Storage Engine (Rust)
+
+- [What "Saved" Means](store/saved.md)
+- [A Tree of Pages](store/tree.md)
+- [Splitting and Merging](store/merging.md)
+- [First the Log](store/log.md)
+- [Pulling the Plug](store/power.md)
+- [Readers Next to a Writer](store/readers.md)
+- [A Real Server](store/server.md)
+- [The Real One: Turso](store/the-real-one.md)
+
 # Appendix
 
 - [Glossary](appendix/glossary.md)
