@@ -24,8 +24,20 @@ def fresh() -> Path:
     shutil.rmtree(data, ignore_errors=True)
     data.mkdir(parents=True)
     subprocess.run(["sync"], check=True)
-    time.sleep(1)  # what was deleted keeps the disk busy
-    return data
+    # What was deleted keeps the disk busy. Then a single save can take half a minute, and it isn't the store's fault.
+    while True:
+        slowest = 0.0
+        with open(data / "probe", "wb") as probe:
+            for _ in range(300):
+                begin = time.perf_counter()
+                probe.write(os.urandom(4096))
+                probe.flush()
+                os.fdatasync(probe.fileno())
+                slowest = max(slowest, time.perf_counter() - begin)
+        os.remove(data / "probe")
+        if slowest < 0.02:
+            return data
+        time.sleep(5)
 
 
 def program(engine: str, work: str) -> list[tuple[str, float]]:
