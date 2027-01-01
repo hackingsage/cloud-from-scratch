@@ -7,7 +7,7 @@ mod common;
 #[path = "common/power.rs"]
 mod power;
 
-use common::Dice;
+use common::{Dice, within};
 use power::Power;
 use std::collections::BTreeMap;
 use std::time::Duration;
@@ -187,20 +187,22 @@ fn setting(name: &str, default: u64) -> u64 {
 
 #[test]
 fn power_cuts() {
-    let (first, count) = (setting("STORE_FIRST", 0), setting("STORE_SEEDS", 2000));
-    let threads = std::thread::available_parallelism().map_or(1, |n| n.get() as u64);
-    std::thread::scope(|s| {
-        for t in 0..threads {
-            s.spawn(move || {
-                for seed in (first..first + count).filter(|s| s % threads == t) {
-                    if std::panic::catch_unwind(|| run(seed)).is_err() {
-                        panic!("seed {seed}");
+    within(3000, || {
+        let (first, count) = (setting("STORE_FIRST", 0), setting("STORE_SEEDS", 2000));
+        let threads = std::thread::available_parallelism().map_or(1, |n| n.get() as u64);
+        std::thread::scope(|s| {
+            for t in 0..threads {
+                s.spawn(move || {
+                    for seed in (first..first + count).filter(|s| s % threads == t) {
+                        if std::panic::catch_unwind(|| run(seed)).is_err() {
+                            panic!("seed {seed}");
+                        }
                     }
-                }
-            });
-        }
-    });
-    println!("{count} programs from seed {first}: nothing lost, and nothing by half");
+                });
+            }
+        });
+        println!("{count} programs from seed {first}: nothing lost, and nothing by half");
+    })
 }
 
 /// A short program in which everything happens once
@@ -227,103 +229,113 @@ fn short(p: &mut Program) -> Result<(), Error> {
 
 #[test]
 fn every_single_moment() {
-    let mut p = Program::new(7);
-    short(&mut p).unwrap();
-    let all = p.power.operations();
-    assert!((20..200).contains(&all), "{all} operations");
-    for at in 0..all {
-        for dice in 0..200 {
-            let mut p = Program::new(7);
-            p.power.cut_after(at);
-            assert!(short(&mut p).is_err() && p.power.is_off(), "operation {at} of {all}");
-            p.dice = Dice::new(dice);
-            p.cut();
-            p.back().unwrap_or_else(|e| panic!("operation {at}, dice {dice}: {e}"));
+    within(3000, || {
+        let mut p = Program::new(7);
+        short(&mut p).unwrap();
+        let all = p.power.operations();
+        assert!((20..200).contains(&all), "{all} operations");
+        for at in 0..all {
+            for dice in 0..200 {
+                let mut p = Program::new(7);
+                p.power.cut_after(at);
+                assert!(short(&mut p).is_err() && p.power.is_off(), "operation {at} of {all}");
+                p.dice = Dice::new(dice);
+                p.cut();
+                p.back().unwrap_or_else(|e| panic!("operation {at}, dice {dice}: {e}"));
+            }
         }
-    }
+    })
 }
 
 #[test]
 fn saving_fails_once() {
-    let mut p = Program::new(7);
-    short(&mut p).unwrap();
-    for at in 0..p.power.saves() {
-        for dice in 0..200 {
-            let mut p = Program::new(7);
-            p.power.fail_save(at);
-            assert!(short(&mut p).is_err(), "save {at}: nobody has noticed");
-            p.dice = Dice::new(dice);
-            // First the program is started again, and then the power goes, perhaps during that.
-            if dice % 2 == 0 {
-                p.power.cut_after(p.dice.below(8) as u64);
+    within(3000, || {
+        let mut p = Program::new(7);
+        short(&mut p).unwrap();
+        for at in 0..p.power.saves() {
+            for dice in 0..200 {
+                let mut p = Program::new(7);
+                p.power.fail_save(at);
+                assert!(short(&mut p).is_err(), "save {at}: nobody has noticed");
+                p.dice = Dice::new(dice);
+                // First the program is started again, and then the power goes, perhaps during that.
+                if dice % 2 == 0 {
+                    p.power.cut_after(p.dice.below(8) as u64);
+                }
+                if let Err(e) = p.back() {
+                    assert!(p.power.is_off(), "save {at}, dice {dice}: {e}");
+                }
+                p.cut();
+                p.back().unwrap_or_else(|e| panic!("save {at}, dice {dice}: {e}"));
             }
-            if let Err(e) = p.back() {
-                assert!(p.power.is_off(), "save {at}, dice {dice}: {e}");
-            }
-            p.cut();
-            p.back().unwrap_or_else(|e| panic!("save {at}, dice {dice}: {e}"));
         }
-    }
+    })
 }
 
 #[test]
 fn disk_is_full() {
-    let mut p = Program::new(7);
-    p.power.full_after(u64::MAX);
-    short(&mut p).unwrap();
-    for space in (0..300_000).step_by(1237) {
+    within(3000, || {
         let mut p = Program::new(7);
-        p.power.full_after(space);
-        if short(&mut p).is_ok() {
-            return assert!(space > 50_000);
-        }
-        // Somebody deletes something else, and then it goes on.
         p.power.full_after(u64::MAX);
-        p.back().unwrap_or_else(|e| panic!("space for {space} bytes: {e}"));
-    }
-    panic!("it was never enough");
+        short(&mut p).unwrap();
+        for space in (0..300_000).step_by(1237) {
+            let mut p = Program::new(7);
+            p.power.full_after(space);
+            if short(&mut p).is_ok() {
+                return assert!(space > 50_000);
+            }
+            // Somebody deletes something else, and then it goes on.
+            p.power.full_after(u64::MAX);
+            p.back().unwrap_or_else(|e| panic!("space for {space} bytes: {e}"));
+        }
+        panic!("it was never enough");
+    })
 }
 
 #[test]
 fn old_log_over_a_newer_tree() {
-    // The log begins again. Its new header is written, and right after that new entries. If the header weren't saved first, the
-    // old one could survive, together with the first old entries behind it: an old state, which would be copied over a newer
-    // one. So: nothing may be written into the log's entries as long as the header isn't saved.
-    let power = Power::new();
-    let options = || Options::default();
-    let store = Store::open_with(&power, "s", options()).unwrap();
-    let set = |n: u32| {
-        let mut tx = store.write().unwrap();
-        tx.set(NUMBER, n.to_string().as_bytes()).unwrap();
-        tx.append().unwrap()
-    };
-    (1..=10).for_each(|n| set(n).wait().unwrap());
-    assert!(store.clear().unwrap());
-    // Not confirmed. Any of these may arrive, and the first one may not: then there are old ones in front of it.
-    (11..=15).for_each(|n| drop(set(n)));
-    for seed in 0..500 {
-        let after = power.after_the_cut(&mut Dice::new(seed));
-        let store = Store::open_with(&after, "s", options()).unwrap();
-        let n = number(store.read().unwrap().get(NUMBER).unwrap());
-        assert!((10..=15).contains(&n), "seed {seed}: {n}");
-    }
+    within(3000, || {
+        // The log begins again. Its new header is written, and right after that new entries. If the header weren't saved first, the
+        // old one could survive, together with the first old entries behind it: an old state, which would be copied over a newer
+        // one. So: nothing may be written into the log's entries as long as the header isn't saved.
+        let power = Power::new();
+        let options = || Options::default();
+        let store = Store::open_with(&power, "s", options()).unwrap();
+        let set = |n: u32| {
+            let mut tx = store.write().unwrap();
+            tx.set(NUMBER, n.to_string().as_bytes()).unwrap();
+            tx.append().unwrap()
+        };
+        (1..=10).for_each(|n| set(n).wait().unwrap());
+        assert!(store.clear().unwrap());
+        // Not confirmed. Any of these may arrive, and the first one may not: then there are old ones in front of it.
+        (11..=15).for_each(|n| drop(set(n)));
+        for seed in 0..500 {
+            let after = power.after_the_cut(&mut Dice::new(seed));
+            let store = Store::open_with(&after, "s", options()).unwrap();
+            let n = number(store.read().unwrap().get(NUMBER).unwrap());
+            assert!((10..=15).contains(&n), "seed {seed}: {n}");
+        }
+    })
 }
 
 #[test]
 fn what_was_read_is_safe() {
-    // A program writes, and is killed before it has saved. Linux still has everything. The next one opens the store, and
-    // somebody reads. Whatever they've seen must be there after a power cut.
-    for seed in 0..300 {
-        let power = Power::new();
-        let store = Store::open_with(&power, "s", Options::default()).unwrap();
-        let mut tx = store.write().unwrap();
-        tx.set(NUMBER, b"1").unwrap();
-        drop(tx.append().unwrap());
-        drop(store);
-        let store = Store::open_with(&power, "s", Options::default()).unwrap();
-        assert_eq!(number(store.read().unwrap().get(NUMBER).unwrap()), 1);
-        let after = power.after_the_cut(&mut Dice::new(seed));
-        let store = Store::open_with(&after, "s", Options::default()).unwrap();
-        assert_eq!(number(store.read().unwrap().get(NUMBER).unwrap()), 1, "seed {seed}");
-    }
+    within(3000, || {
+        // A program writes, and is killed before it has saved. Linux still has everything. The next one opens the store, and
+        // somebody reads. Whatever they've seen must be there after a power cut.
+        for seed in 0..300 {
+            let power = Power::new();
+            let store = Store::open_with(&power, "s", Options::default()).unwrap();
+            let mut tx = store.write().unwrap();
+            tx.set(NUMBER, b"1").unwrap();
+            drop(tx.append().unwrap());
+            drop(store);
+            let store = Store::open_with(&power, "s", Options::default()).unwrap();
+            assert_eq!(number(store.read().unwrap().get(NUMBER).unwrap()), 1);
+            let after = power.after_the_cut(&mut Dice::new(seed));
+            let store = Store::open_with(&after, "s", Options::default()).unwrap();
+            assert_eq!(number(store.read().unwrap().get(NUMBER).unwrap()), 1, "seed {seed}");
+        }
+    })
 }

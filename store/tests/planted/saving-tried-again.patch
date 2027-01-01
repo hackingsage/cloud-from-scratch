@@ -1,12 +1,12 @@
 caught by: saving_fails_once
 --- a/src/pages.rs
 +++ b/src/pages.rs
-@@ -377,7 +377,7 @@
+@@ -371,7 +371,7 @@
+             state.saving = true;
+             let (end, head) = (state.end, state.last);
+             drop(state);
+-            let result = self.log.save();
++            let result = self.log.save().or_else(|_| self.log.save());
+             state = self.state();
+             state.saving = false;
              match result {
-                 Ok(()) => (state.saved, state.head) = (end, head),
-                 // Not a second time: Linux reports it once, and then says that all is well.
--                Err(e) => _ = state.broken.get_or_insert(e.into()),
-+                Err(_) => {}
-             }
-             self.changed.notify_all();
-         }
