@@ -9,7 +9,7 @@ mkdir -p "$work"
 STORE_TMP=$(mktemp -d /dev/shm/store.XXXX) && export STORE_TMP # after each build, a real disk is busy for half a minute
 trap 'rm -rf "$STORE_TMP"' EXIT
 for name in $names; do
-    rm -rf "$work/net" "$work/runtime" && cp -r "$here" "$here/../runtime" "$work" && cd "$work/net" || exit 1
+    rm -rf "$work/store" "$work/runtime" && cp -r "$here" "$here/../runtime" "$work" && cd "$work/store" || exit 1
     # `none` comes first: if the tests fail without a mistake, catching one means nothing
     [ "$name" = none ] || git apply "$here/tests/planted/$name.patch" || exit 1
     find . -name '*.rs' -exec touch {} + # the copy keeps old times, and cargo would build nothing
