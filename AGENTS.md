@@ -91,7 +91,8 @@ python3 book/check_links.py && mdbook build book
   `entries`.
 - **All files go through `disk.rs`.** Otherwise, `tests/power.rs` can't cut the power.
 - **If a power cut test fails, look first whether the simulated disk did something that a real one can't.** That was the case three times.
-- **A single `fdatasync` can take 30 seconds** if something else writes a lot. So time limits in tests are in minutes.
+- **A single `fdatasync` can take 30 seconds** on a virtual disk that loses an interrupt (`journalctl -k | grep "completion polled"`). So time limits in
+  tests are in minutes, and `bench/run.py` repeats what was hit by it.
 - **`functions_at` differs from GDB on purpose** in 3.6% of the addresses in mimalloc. Its comment says why.
 - **Fedora's mimalloc package doesn't replace `malloc`.** `bench/run.py` stops if an allocator isn't really in use. Keep that check.
 

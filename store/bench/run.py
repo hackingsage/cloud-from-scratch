@@ -27,21 +27,14 @@ def fresh() -> Path:
     # to switch that off for them. On other file systems, this does nothing.
     subprocess.run(["chattr", "+C", data], stderr=subprocess.DEVNULL)
     subprocess.run(["sync"], check=True)
-    # What was deleted keeps the disk busy. Then a single save can take half a minute, and it isn't the store's fault.
-    while True:
-        slowest = 0.0
-        with open(data / "probe", "wb") as probe:
-            for _ in range(300):
-                begin = time.perf_counter()
-                probe.write(os.urandom(4096))
-                probe.flush()
-                os.fdatasync(probe.fileno())
-                slowest = max(slowest, time.perf_counter() - begin)
-        os.remove(data / "probe")
-        if slowest < 0.02:
-            return data
-        time.sleep(5)
+    time.sleep(1)
+    return data
 
+
+def lost() -> int:
+    """How often has the disk lost a "done"? Then Linux looks for itself after 30 seconds. Virtual disks do that now and then."""
+    log = subprocess.run(["journalctl", "-k", "-b", "--no-pager", "-o", "cat"], capture_output=True, text=True).stdout
+    return log.count("completion polled")
 
 def program(engine: str, work: str) -> list[tuple[str, float]]:
     out = subprocess.run([bench, engine, work, data], capture_output=True, text=True, timeout=900)
@@ -81,31 +74,38 @@ lines = [
     f"# {rounds} rounds; load before: {os.getloadavg()[0]:.2f}. 200,000 keys of 16 bytes with values of 100",
     "# per second, if it doesn't say something else",
 ]
-todo = [(e, w) for e in ("ours", "sqlite", "redb") for w in ("save", "load", "crash")]
+todo = [(e, w) for e in ("ours", "sqlite", "redb") for w in ("save", "order", "random", "crash")]
 todo += [("simple", "save"), ("simple", "crash"), ("ours", "server"), ("valkey", "server")]
 all_values: dict[tuple[str, str], list[float]] = {}
+repeated = 0
 for round in range(1, rounds + 1):
     random.shuffle(todo)
     for engine, work in todo:
-        fresh()
-        if work == "server":
-            values = server(engine)
-        elif work == "crash":
-            program(engine, "fill")
-            values = program(engine, "open")
-        else:
-            values = program(engine, work)
+        while True:
+            fresh()
+            before = lost()
+            if work == "server":
+                values = server(engine)
+            elif work == "crash":
+                program(engine, "fill")
+                values = program(engine, "open")
+            else:
+                values = program(engine, work)
+            if lost() == before:
+                break
+            repeated += 1  # 30 seconds in there have nothing to do with the store
         for what, value in values:
             all_values.setdefault((what, engine), []).append(value)
             lines.append(f"{round} {engine}, {what}: {value:.2f}")
             print(lines[-1], flush=True)
 shutil.rmtree(data)
 
-lines.append("\n# medians (lowest to highest)")
+lines.append(f"\n# {repeated} measurements were repeated, because the virtual disk had lost an interrupt")
+lines.append("# medians (lowest to highest)")
 for what in dict.fromkeys(w for w, _ in all_values):
     for engine in ("ours", "sqlite", "redb", "simple", "valkey"):
         if (what, engine) in all_values:
             v = all_values[what, engine]
             lines.append(f"{what:42} {engine:7} {statistics.median(v):12.1f} ({min(v):.1f} to {max(v):.1f})")
 result.write_text("\n".join(lines) + "\n")
-print("\n".join(lines[lines.index("\n# medians (lowest to highest)") :]))
+print("\n".join(lines[lines.index("# medians (lowest to highest)") :]))

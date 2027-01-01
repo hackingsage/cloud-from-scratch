@@ -1,4 +1,4 @@
-//! store-bench ours|simple|redb|sqlite save|load|fill|open FOLDER
+//! store-bench ours|simple|redb|sqlite save|order|random|fill|open FOLDER
 //!
 //! Prints lines such as `save, 1 thread: 1834.2`. Everything that's read is also checked.
 
@@ -94,16 +94,14 @@ fn main() {
                 println!("save, {threads} threads: {speed:.1}");
             }
         }
-        "load" => {
-            let in_order = folder.join("in_order");
-            std::fs::create_dir(&in_order).unwrap();
-            println!("load in order: {:.1}", load(&*open(name, &in_order), |n| n));
-            println!("MiB, loaded in order: {:.1}", size(&in_order));
-            let random = folder.join("random");
-            std::fs::create_dir(&random).unwrap();
-            let engine = open(name, &random);
+        "order" => {
+            println!("load in order: {:.1}", load(&*open(name, folder), |n| n));
+            println!("MiB, loaded in order: {:.1}", size(folder));
+        }
+        "random" => {
+            let engine = open(name, folder);
             println!("load at random: {:.1}", load(&*engine, mixed));
-            println!("MiB, loaded at random: {:.1}", size(&random));
+            println!("MiB, loaded at random: {:.1}", size(folder));
             println!("read, 1 threads: {:.1}", 100.0 * per_second(1, TIME, |t, n| read_some(&*engine, t, n)));
             println!("read, 4 threads: {:.1}", 100.0 * per_second(4, TIME, |t, n| read_some(&*engine, t, n)));
             let begin = Instant::now();
@@ -151,6 +149,6 @@ fn main() {
             read_some(&*engine, 0, 0);
             println!("open after a crash, milliseconds: {:.2}", begin.elapsed().as_secs_f64() * 1000.0);
         }
-        _ => panic!("save, load, fill or open"),
+        _ => panic!("save, order, random, fill or open"),
     }
 }

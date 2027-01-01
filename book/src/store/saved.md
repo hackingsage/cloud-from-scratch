@@ -35,7 +35,11 @@ But if the *power* goes, it's gone. The program had no error. It had a wish.
 > [!WARNING]
 > **Common mistake: a time limit for `fsync`**
 >
-> Usually half a millisecond. But one of my tests stood still for 30 seconds, and I was sure that I'd built a deadlock. Then I let a five-line Python program do nothing but `fdatasync` next to it. In the same moment, *that one* needed 30 seconds, too. A build had just written and deleted thousands of files, and our `fsync` had to wait until the file system was done with all of that. So it's half a millisecond, except when it's half a minute.
+> Usually half a millisecond. But one of my tests stood still for 30 seconds, and I was sure that I'd built a deadlock. Then I let a five-line Python program do nothing but `fdatasync` next to it. In the same moment, *that one* needed 30 seconds, too. So it wasn't my code.
+>
+> "The file system is busy", I thought, and I wrote that into this chapter. It was wrong. Hours later, I looked at the disk while everything stood still: **not a single byte was moving.** Nobody was busy. Somebody had lost a message. `journalctl -k` had told it all day long: `nvme0: I/O timeout, completion polled`. The virtual disk of my virtual machine does its work, but sometimes its "I'm done" gets lost. After 30 seconds, Linux looks for itself, and finds that it was done long ago.
+>
+> Two lessons. `fsync` has no promise about time, so don't put a short limit on it. And "it's probably busy" is a guess. Measure whether it's really doing something.
 
 ## What's left after a power cut
 

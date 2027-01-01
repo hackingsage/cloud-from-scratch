@@ -6,7 +6,7 @@ names=${*:-none $(cd "$here/tests/planted" && ls -- *.patch | sed 's/\.patch$//'
 export CARGO_TERM_COLOR=never
 missed=0
 mkdir -p "$work"
-STORE_TMP=$(mktemp -d /dev/shm/store.XXXX) && export STORE_TMP # after each build, a real disk is busy for half a minute
+STORE_TMP=$(mktemp -d /dev/shm/store.XXXX) && export STORE_TMP # no real disk: a virtual one may stand still for half a minute
 trap 'rm -rf "$STORE_TMP"' EXIT
 for name in $names; do
     rm -rf "$work/store" "$work/runtime" && cp -r "$here" "$here/../runtime" "$work" && cd "$work/store" || exit 1
