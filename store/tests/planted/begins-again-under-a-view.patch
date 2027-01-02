@@ -1,7 +1,7 @@
 caught by: a_view_never_changes
 --- a/src/pages.rs
 +++ b/src/pages.rs
-@@ -416,7 +416,7 @@
+@@ -418,7 +418,7 @@
      fn begin_again(&self, last: Mark, end: Instant) -> Result<bool, Error> {
          self.wait_saved(last)?;
          // New readers see everything up to the last entry. Those who see less must end first.
@@ -10,7 +10,7 @@ caught by: a_view_never_changes
          let header = state.header.next();
          drop(state);
          if !ready {
-@@ -444,7 +444,7 @@
+@@ -446,7 +446,7 @@
          let (until, pages) = {
              let state = self.state();
              state.check()?;

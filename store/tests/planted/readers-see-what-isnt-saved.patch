@@ -1,7 +1,7 @@
 caught by: nobody_sees_what_isnt_saved
 --- a/src/pages.rs
 +++ b/src/pages.rs
-@@ -293,9 +293,9 @@
+@@ -294,9 +294,9 @@
      /// Somebody begins to read, and sees what's saved by now.
      pub fn begin_view(&self) -> (Mark, Head) {
          let mut state = self.state();

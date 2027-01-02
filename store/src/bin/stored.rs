@@ -14,8 +14,9 @@ use store::resp::{self, Answer, Request};
 use store::{Error, Store, Tx, View};
 
 const MOST_CLIENTS: usize = 1000;
-/// Commands that wait in `MULTI`
+/// Commands that wait in `MULTI`, and their bytes
 const MOST_WAITING: usize = 1000;
+const MOST_BYTES: usize = 64 << 20;
 /// Positions of `SCAN`, for each connection
 const MOST_POSITIONS: usize = 64;
 /// The writer takes at most so many jobs at once.
@@ -99,11 +100,15 @@ impl Command {
 
 /// A view or a transaction
 trait Look {
+    fn has(&self, key: &[u8]) -> Result<bool, Error>;
     fn get(&self, key: &[u8]) -> Result<Option<Vec<u8>>, Error>;
     fn len(&self) -> u64;
 }
 
 impl Look for View {
+    fn has(&self, key: &[u8]) -> Result<bool, Error> {
+        View::has(self, key)
+    }
     fn get(&self, key: &[u8]) -> Result<Option<Vec<u8>>, Error> {
         View::get(self, key)
     }
@@ -113,6 +118,9 @@ impl Look for View {
 }
 
 impl Look for Tx {
+    fn has(&self, key: &[u8]) -> Result<bool, Error> {
+        Tx::has(self, key)
+    }
     fn get(&self, key: &[u8]) -> Result<Option<Vec<u8>>, Error> {
         Tx::get(self, key)
     }
@@ -129,7 +137,7 @@ fn read(command: &Command, from: &impl Look) -> Result<Answer, Error> {
         Command::Exists(keys) => {
             let mut count = 0;
             for key in keys {
-                count += from.get(key)?.is_some() as i64;
+                count += from.has(key)? as i64;
             }
             Answer::Number(count)
         }
@@ -209,34 +217,38 @@ fn write_all(store: &Store, jobs: Vec<Job>) -> Vec<(Vec<Answer>, Sender<Vec<Answ
         .map(|job| (job.transactions.iter().map(|t| append(store, t)).collect::<Vec<_>>(), job.answers))
         .collect();
     // ...and then one wait, which is enough for all. Only now there are answers.
-    let finish = |result: Result<(Answer, store::Saving), Error>| match result {
+    let finish = |result: Result<(Answer, store::Saving), Answer>| match result {
         Ok((answer, saving)) => saving.wait().map_or_else(|e| error(e.to_string()), |()| answer),
-        Err(e) => error(e.to_string()),
+        Err(answer) => answer,
     };
     waiting.into_iter().map(|(results, to)| (results.into_iter().map(finish).collect(), to)).collect()
 }
 // ANCHOR_END: writer
 
-fn append(store: &Store, transaction: &Transaction) -> Result<(Answer, store::Saving), Error> {
-    let mut tx = store.write()?;
+/// If it fails, nothing of it has happened.
+fn append(store: &Store, transaction: &Transaction) -> Result<(Answer, store::Saving), Answer> {
+    let failed = |e: Error| error(e.to_string());
+    let mut tx = store.write().map_err(failed)?;
     let answer = match transaction {
-        Transaction::One(command) => write(command, &mut tx)?,
+        Transaction::One(command) => write(command, &mut tx).map_err(failed)?,
         Transaction::All(commands) => {
             let (mut answers, mut size) = (Vec::new(), 0);
             for command in commands {
                 let answer = match write(command, &mut tx) {
-                    _ if size > MOST_ANSWER => error("the answers are too long"),
                     Ok(answer) => answer,
                     Err(Error::TooLong) => error(Error::TooLong.to_string()), // only this one, as in Redis
-                    Err(e) => return Err(e),
+                    Err(e) => return Err(failed(e)),
                 };
                 size += if let Answer::Bytes(b) = &answer { b.len() } else { 0 };
+                if size > MOST_ANSWER {
+                    return Err(error("the answers are too long, so nothing was changed"));
+                }
                 answers.push(answer);
             }
             Answer::List(answers)
         }
     };
-    Ok((answer, tx.append()?))
+    Ok((answer, tx.append().map_err(failed)?))
 }
 
 // ---- One client ----
@@ -247,8 +259,8 @@ struct Client {
     out: Vec<u8>,
     /// Writing commands that haven't gone to the writer yet
     writes: Vec<Transaction>,
-    /// After `MULTI`: what has come since then, and whether something was wrong with it
-    multi: Option<(Vec<Command>, bool)>,
+    /// After `MULTI`: what has come since then, how many bytes that were, and whether something was wrong with it
+    multi: Option<(Vec<Command>, usize, bool)>,
     /// `SCAN` gives out numbers. This is the last key of each.
     positions: VecDeque<(u64, Vec<u8>)>,
     next_position: u64,
@@ -306,11 +318,13 @@ impl Client {
     }
 
     async fn request(&mut self, request: Request) {
+        let size: usize = request.iter().map(Vec::len).sum();
         let command = understand(request);
-        if let Some((waiting, bad)) = &mut self.multi {
+        if let Some((waiting, bytes, bad)) = &mut self.multi {
+            *bytes = bytes.saturating_add(size);
             let answer = match command {
                 Ok(Command::Exec) => {
-                    let (commands, bad) = self.multi.take().expect("it's there");
+                    let (commands, _, bad) = self.multi.take().expect("it's there");
                     if !bad {
                         return self.writes.push(Transaction::All(commands));
                     }
@@ -325,9 +339,10 @@ impl Client {
                     *bad = true;
                     error("SCAN doesn't work in MULTI")
                 }
-                Ok(_) if waiting.len() >= MOST_WAITING => {
+                Ok(_) if waiting.len() >= MOST_WAITING || *bytes > MOST_BYTES => {
                     *bad = true;
-                    error("too many commands in MULTI")
+                    waiting.clear(); // nothing of it will happen, so it needs no memory
+                    error("too much in MULTI")
                 }
                 Ok(command) => {
                     waiting.push(command);
@@ -355,7 +370,7 @@ impl Client {
         let failed = |e: Error| error(e.to_string());
         match command {
             Command::Multi => {
-                self.multi = Some((Vec::new(), false));
+                self.multi = Some((Vec::new(), 0, false));
                 Ok(Answer::Simple("OK"))
             }
             Command::Exec => Err(error("EXEC without MULTI")),
@@ -381,8 +396,8 @@ impl Client {
         };
         let view = self.store.read().map_err(|e| error(e.to_string()))?;
         let mut keys = Vec::new();
-        for entry in view.range((from.as_ref().map(|k| &k[..]), Unbounded)).take(count) {
-            keys.push(entry.map_err(|e| error(e.to_string()))?.0);
+        for key in view.keys((from.as_ref().map(|k| &k[..]), Unbounded)).take(count) {
+            keys.push(key.map_err(|e| error(e.to_string()))?);
         }
         let mut next = 0;
         if keys.len() == count
@@ -404,6 +419,9 @@ impl Client {
 struct Empty;
 
 impl Look for Empty {
+    fn has(&self, _: &[u8]) -> Result<bool, Error> {
+        Ok(false)
+    }
     fn get(&self, _: &[u8]) -> Result<Option<Vec<u8>>, Error> {
         Ok(None)
     }

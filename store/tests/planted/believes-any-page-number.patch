@@ -1,7 +1,7 @@
 caught by: a_log_that_wants_too_much
 --- a/src/pages.rs
 +++ b/src/pages.rs
-@@ -158,7 +158,7 @@
+@@ -159,7 +159,7 @@
      // Without the tree's file, the log must have every page. And if page 0 is damaged there, the log must have that one.
      let in_log = |no: u32| found.pages.contains_key(&PageNo(no));
      // Somebody may have made this log to do harm: writing page four billion makes a file of 16 TiB.

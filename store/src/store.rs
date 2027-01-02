@@ -5,7 +5,7 @@ use crate::error::Error;
 use crate::node;
 use crate::page::{Bytes, Page, PageNo};
 use crate::pages::{self, Head, Mark, Shared};
-use crate::tree::{self, Change, Pages, Range};
+use crate::tree::{self, Change, Keys, Pages, Range};
 use std::collections::BTreeMap;
 use std::ops::{Bound, RangeBounds};
 use std::path::Path;
@@ -91,6 +91,16 @@ impl View {
         tree::get(self, self.head.root, key)
     }
 
+    /// Is there such a key? Cheaper than `get` if the value is long.
+    pub fn has(&self, key: &[u8]) -> Result<bool, Error> {
+        tree::has(self, self.head.root, key)
+    }
+
+    /// Like `range`, but without reading the values
+    pub fn keys<'a>(&self, bounds: impl RangeBounds<&'a [u8]>) -> Keys<&View> {
+        Keys::new(self.range(bounds))
+    }
+
     /// In the order of the keys. For example `range(&b"a"[..]..)` or `range(..)`
     pub fn range<'a>(&self, bounds: impl RangeBounds<&'a [u8]>) -> Range<&View> {
         let (from, to) = owned(bounds);
@@ -137,6 +147,16 @@ pub struct Tx {
 impl Tx {
     pub fn get(&self, key: &[u8]) -> Result<Option<Vec<u8>>, Error> {
         tree::get(self, self.head.root, key)
+    }
+
+    /// Is there such a key? Cheaper than `get` if the value is long.
+    pub fn has(&self, key: &[u8]) -> Result<bool, Error> {
+        tree::has(self, self.head.root, key)
+    }
+
+    /// Like `range`, but without reading the values
+    pub fn keys<'a>(&self, bounds: impl RangeBounds<&'a [u8]>) -> Keys<&Tx> {
+        Keys::new(self.range(bounds))
     }
 
     pub fn range<'a>(&self, bounds: impl RangeBounds<&'a [u8]>) -> Range<&Tx> {

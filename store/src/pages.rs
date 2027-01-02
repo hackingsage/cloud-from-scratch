@@ -144,11 +144,12 @@ pub fn open(disk: &dyn Disk, name: &str, options: &Options) -> Result<(Shared, b
     let header = match Header::read(&*log)? {
         Some(header) => header,
         // Without a header, there must be nothing at all. It was saved before anything else was written.
-        None if !is_blank(&*log)? => return Err(Error::Damaged(PageNo(0))),
+        // And without the log, the tree's file may be a mixture of old and new pages, if the last program was killed while it
+        // copied them. Nobody could see that.
+        None if !empty || !is_blank(&*log)? => return Err(Error::Damaged(PageNo(0))),
         None => {
             disk.save_folder()?;
-            let name = if empty { random() } else { in_tree.ok_or(Error::Damaged(PageNo(0)))?.name };
-            Header { name, salt: random(), again: !empty }
+            Header { name: random(), salt: random(), again: false }
         }
     };
     if !empty && in_tree.is_some_and(|head| head.name != header.name) {
@@ -253,8 +254,8 @@ impl Shared {
     }
 
     /// Something has gone wrong while writing or saving. From now on, nobody writes.
-    fn broken(&self, error: io::Error) -> Error {
-        let error = Error::from(error);
+    fn broken(&self, error: impl Into<Error>) -> Error {
+        let error = error.into();
         self.state().broken.get_or_insert(error.clone());
         self.changed.notify_all();
         error
@@ -397,10 +398,11 @@ impl Shared {
     pub fn clear(&self) -> Result<bool, Error> {
         let Ok(_only_me) = self.clearing.try_lock() else { return Ok(false) };
         self.copy()?; // most of it, while others write
-        let end = Instant::now() + self.patience;
+        let now = Instant::now();
+        let end = now.checked_add(self.patience).unwrap_or(now + Duration::from_secs(1 << 32)); // a hundred years
         let (mut state, free) = self.wait_until(self.state(), end, |s| !s.writing || s.broken.is_some());
         state.check()?;
-        state.clear_next = state.end + self.clear_at; // if it doesn't work now, not at once again
+        state.clear_next = state.end.saturating_add(self.clear_at); // if it doesn't work now, not at once again
         if !free {
             return Ok(false);
         }
@@ -432,7 +434,7 @@ impl Shared {
         state.entries.clear();
         (state.end, state.saved, state.copied, state.clear_next) = (0, 0, 0, self.clear_at);
         lock(&self.cache).forget_log();
-        if last.entry > 4 * self.clear_at {
+        if last.entry > self.clear_at.saturating_mul(4) {
             let _ = self.log.cut(log::HEADER); // only to give back space, so it doesn't matter if it fails
         }
         Ok(true)
@@ -450,7 +452,9 @@ impl Shared {
             (until, pages.filter(|(_, e)| *e > state.copied).collect::<BTreeMap<_, _>>())
         };
         for (no, entry) in &pages {
-            let page = log::page(&*self.log, *entry, *no)?.ok_or(Error::Damaged(*no))?;
+            // If it's damaged, nobody may write any more: after the next opening, all that comes behind it would be gone.
+            let page = log::page(&*self.log, *entry, *no).map_err(|e| self.broken(e))?;
+            let page = page.ok_or_else(|| self.broken(Error::Damaged(*no)))?;
             self.tree.write_at(page.bytes(), no.place()).map_err(|e| self.broken(e))?;
             lock(&self.cache).put(Key::Tree(*no), Arc::new(page));
         }

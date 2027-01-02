@@ -1,7 +1,7 @@
 caught by: saving_fails_once
 --- a/src/pages.rs
 +++ b/src/pages.rs
-@@ -175,7 +175,9 @@
+@@ -176,7 +176,9 @@
      }
      // Also if it was there already. Saving it may have failed for the program before us, and nobody would tell us.
      let header = if tree.length()? == 0 { header } else { header.next() };

@@ -39,7 +39,7 @@ impl fmt::Display for Error {
         match self {
             Error::Io(e) => write!(f, "{e}"),
             Error::Damaged(PageNo(0)) => {
-                write!(f, "this isn't a store, or its beginning or its log is damaged")
+                write!(f, "this isn't a store, or its beginning is damaged, or its log is damaged or missing")
             }
             Error::Damaged(PageNo(no)) => write!(f, "page {no} is damaged"),
             Error::TooLong => write!(f, "the key or the value is too long"),

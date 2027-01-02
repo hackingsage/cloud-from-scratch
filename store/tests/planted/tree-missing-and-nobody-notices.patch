@@ -1,7 +1,7 @@
 caught by: tree_is_missing
 --- a/src/pages.rs
 +++ b/src/pages.rs
-@@ -161,7 +161,7 @@
+@@ -162,7 +162,7 @@
      if found.pages.keys().any(|no| no.0 >= found.total) {
          return Err(Error::Damaged(PageNo(0)));
      }

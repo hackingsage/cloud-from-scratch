@@ -7,6 +7,7 @@ use power::Power;
 use std::collections::BTreeMap;
 use std::fs;
 use std::ops::Bound::*;
+use std::time::Duration;
 use store::page::PageNo;
 use store::{Error, Options, Store, View, check};
 
@@ -247,17 +248,51 @@ fn damaged_header() {
 
 #[test]
 fn log_is_missing() {
+    // Was the store killed while it copied pages from the log? Then the tree's file alone is a mixture of old and new, and
+    // nobody can see that. So it isn't opened.
     let power = Power::new();
     let store = open_long(&power);
-    set(&store, "a", "1");
+    let both = |value: &str| {
+        let mut tx = store.write().unwrap();
+        (0..200).for_each(|n| _ = tx.set(format!("m{n:03}").as_bytes(), &[1; 100]).unwrap());
+        tx.set(b"a", value.as_bytes()).unwrap();
+        tx.set(b"z", value.as_bytes()).unwrap();
+        tx.commit().unwrap();
+    };
+    both("old");
     assert!(store.clear().unwrap());
-    drop(store);
-    power.remove("s-log");
-    let store = open_long(&power);
-    assert_eq!(get(&store, "a"), Some("1".into()));
-    set(&store, "a", "2");
-    drop(store);
-    assert_eq!(get(&open_long(&power), "a"), Some("2".into()));
+    both("new");
+    power.cut_after(2);
+    assert!(store.clear().is_err());
+    let after = Power::new();
+    after.put("s", power.bytes("s"));
+    assert_eq!(open(&after).err(), Some(Error::Damaged(PageNo(0))));
+    assert!(after.bytes("s") == power.bytes("s"), "and nothing was changed");
+}
+
+#[test]
+fn strange_options() {
+    for (clear_at, patience) in [(u64::MAX, Duration::ZERO), (0, Duration::MAX), (1, Duration::ZERO)] {
+        let store =
+            Store::open_with(&Power::new(), "s", Options { clear_at, patience, cache_pages: 0 }).unwrap();
+        (0..50).for_each(|n| set(&store, &format!("{n}"), "x"));
+        assert!(store.clear().unwrap());
+        check::store(&store.read().unwrap()).unwrap();
+    }
+}
+
+#[test]
+fn only_the_keys() {
+    let store = open(&Power::new()).unwrap();
+    let mut tx = store.write().unwrap();
+    (0..100u8).for_each(|n| _ = tx.set(&[n], &[n; 5000]).unwrap());
+    assert!(tx.has(&[7]).unwrap() && !tx.has(&[200]).unwrap());
+    assert_eq!(tx.keys(&[90][..]..).count(), 10);
+    tx.commit().unwrap();
+    let view = store.read().unwrap();
+    assert!(view.has(&[7]).unwrap() && !view.has(&[200]).unwrap());
+    let keys: Vec<_> = view.keys(&[10][..]..&[13][..]).map(Result::unwrap).collect();
+    assert_eq!(keys, [[10], [11], [12]]);
 }
 
 #[test]

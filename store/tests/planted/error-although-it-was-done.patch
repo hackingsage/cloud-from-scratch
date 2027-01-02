@@ -1,0 +1,13 @@
+caught by: too_much_in_multi
+--- a/src/bin/stored.rs
++++ b/src/bin/stored.rs
+@@ -241,7 +241,8 @@
+                 };
+                 size += if let Answer::Bytes(b) = &answer { b.len() } else { 0 };
+                 if size > MOST_ANSWER {
+-                    return Err(error("the answers are too long, so nothing was changed"));
++                    answers.push(error("the answers are too long, so nothing was changed"));
++                    break;
+                 }
+                 answers.push(answer);
+             }

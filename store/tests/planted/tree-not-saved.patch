@@ -1,7 +1,7 @@
 caught by: every_single_moment
 --- a/src/pages.rs
 +++ b/src/pages.rs
-@@ -455,7 +455,7 @@
+@@ -459,7 +459,7 @@
              lock(&self.cache).put(Key::Tree(*no), Arc::new(page));
          }
          if !pages.is_empty() {

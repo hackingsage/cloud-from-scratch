@@ -346,3 +346,26 @@ fn the_same_child_twice() {
     assert_eq!(all, [Ok((b"a".to_vec(), b"1".to_vec())), Err(Error::Damaged(PageNo(2)))]);
     assert!(check::store(&view).is_err());
 }
+
+#[test]
+fn damaged_while_its_running() {
+    // A page in the log goes bad. Clearing notices that. From then on, nothing may be confirmed: after the next opening,
+    // everything behind the damaged page would be gone.
+    let power = Power::new();
+    let options = || Options { cache_pages: 50, clear_at: 20, patience: Duration::ZERO };
+    let store = Store::open_with(&power, "s", options()).unwrap();
+    let set = |n: u32| {
+        let mut tx = store.write()?;
+        tx.set(format!("{n}").as_bytes(), &[b'Q'; 6000])?;
+        tx.commit()
+    };
+    set(0).unwrap();
+    let mut log = power.bytes("s-log");
+    let at = log.windows(50).rposition(|w| w == [b'Q'; 50]).unwrap();
+    log[at] ^= 1;
+    power.put("s-log", log);
+    let confirmed = (1..200).take_while(|n| set(*n).is_ok()).count();
+    assert!(confirmed < 20, "{confirmed} more were confirmed");
+    assert_eq!(store.write().err(), Some(Error::Broken));
+    assert_eq!(store.read().unwrap().len(), confirmed as u64 + 1, "reading still works");
+}

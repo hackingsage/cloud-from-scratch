@@ -311,3 +311,32 @@ fn many_commands_at_once() {
         }
     })
 }
+
+#[test]
+fn too_much_in_multi() {
+    within(300, || {
+        let server = Server::new("too_much_in_multi");
+        let mut s = server.connect();
+        let value = vec![b'v'; 15 << 20];
+        let set = |key: &str| request(&[b"SET", key.as_bytes(), &value]);
+        ask(&mut s, &request(&[b"MULTI"]), b"+OK\r\n");
+        (0..4).for_each(|n| ask(&mut s, &set(&format!("{n}")), b"+QUEUED\r\n"));
+        for n in 4..20 {
+            ask(&mut s, &set(&format!("{n}")), b"-ERR too much in MULTI\r\n");
+        }
+        ask(
+            &mut s,
+            &request(&[b"EXEC"]),
+            b"-EXECABORT Transaction discarded because of previous errors.\r\n",
+        );
+        assert!(memory(&server) < 250, "{} MiB", memory(&server));
+        // Answers that are too long: then nothing happens at all. Otherwise, somebody hears "error" for something that was done.
+        ask(&mut s, &set("large"), b"+OK\r\n");
+        ask(&mut s, &request(&[b"MULTI"]), b"+OK\r\n");
+        ask(&mut s, &request(&[b"SET", b"first", b"1"]), b"+QUEUED\r\n");
+        (0..6).for_each(|_| ask(&mut s, &request(&[b"GET", b"large"]), b"+QUEUED\r\n"));
+        ask(&mut s, &request(&[b"SET", b"last", b"1"]), b"+QUEUED\r\n");
+        ask(&mut s, &request(&[b"EXEC"]), b"-ERR the answers are too long, so nothing was changed\r\n");
+        assert_eq!(server.cli(&["EXISTS", "first", "last", "large"]), "(integer) 1");
+    })
+}

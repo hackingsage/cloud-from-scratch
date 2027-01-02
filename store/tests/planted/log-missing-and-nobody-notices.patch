@@ -1,0 +1,12 @@
+caught by: log_is_missing
+--- a/src/pages.rs
++++ b/src/pages.rs
+@@ -146,7 +146,7 @@
+         // Without a header, there must be nothing at all. It was saved before anything else was written.
+         // And without the log, the tree's file may be a mixture of old and new pages, if the last program was killed while it
+         // copied them. Nobody could see that.
+-        None if !empty || !is_blank(&*log)? => return Err(Error::Damaged(PageNo(0))),
++        None if !is_blank(&*log)? => return Err(Error::Damaged(PageNo(0))),
+         None => {
+             disk.save_folder()?;
+             Header { name: random(), salt: random(), again: false }

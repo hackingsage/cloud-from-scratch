@@ -1,15 +1,15 @@
 caught by: redis_cli_says
 --- a/src/bin/stored.rs
 +++ b/src/bin/stored.rs
-@@ -210,7 +210,10 @@
+@@ -218,7 +218,10 @@
          .collect();
      // ...and then one wait, which is enough for all. Only now there are answers.
-     let finish = |result: Result<(Answer, store::Saving), Error>| match result {
+     let finish = |result: Result<(Answer, store::Saving), Answer>| match result {
 -        Ok((answer, saving)) => saving.wait().map_or_else(|e| error(e.to_string()), |()| answer),
 +        Ok((answer, saving)) => {
 +            drop(saving);
 +            answer
 +        },
-         Err(e) => error(e.to_string()),
+         Err(answer) => answer,
      };
      waiting.into_iter().map(|(results, to)| (results.into_iter().map(finish).collect(), to)).collect()

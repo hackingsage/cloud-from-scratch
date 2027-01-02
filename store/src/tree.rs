@@ -57,6 +57,12 @@ pub fn get(pages: &impl Pages, root: PageNo, key: &[u8]) -> Result<Option<Vec<u8
 }
 // ANCHOR_END: get
 
+/// Is there such a key? The value stays where it is, however long it is.
+pub fn has(pages: &impl Pages, root: PageNo, key: &[u8]) -> Result<bool, Error> {
+    let (_, no, page) = way_to(pages, root, key)?;
+    Ok(Node::read(&page, no)?.find(key)?.is_ok())
+}
+
 // ---- Long values ----
 
 fn load(pages: &impl Pages, value: Value) -> Result<Vec<u8>, Error> {
@@ -298,6 +304,8 @@ pub struct Range<P> {
     /// The way to where we are: page, and what comes next in there
     path: Path,
     to: Bound<Vec<u8>>,
+    /// Otherwise, they're empty.
+    values: bool,
     before: Option<Vec<u8>>,
     /// Where it begins, until the first step
     start: Option<(PageNo, Bound<Vec<u8>>)>,
@@ -305,7 +313,7 @@ pub struct Range<P> {
 
 impl<P: Pages> Range<P> {
     pub fn new(pages: P, root: PageNo, from: Bound<Vec<u8>>, to: Bound<Vec<u8>>) -> Range<P> {
-        Range { pages, path: Path::new(), to, before: None, start: Some((root, from)) }
+        Range { pages, path: Path::new(), to, values: true, before: None, start: Some((root, from)) }
     }
 
     fn begin(&mut self, root: PageNo, from: Bound<Vec<u8>>) -> Result<(), Error> {
@@ -344,7 +352,7 @@ impl<P: Pages> Range<P> {
                 if self.before.as_ref().is_some_and(|before| key <= &before[..]) {
                     return Err(Error::Damaged(*no));
                 }
-                let value = load(&self.pages, node.value(*at)?)?;
+                let value = if self.values { load(&self.pages, node.value(*at)?)? } else { Vec::new() };
                 *at += 1;
                 self.before = Some(key.to_vec());
                 return Ok(Some((key.to_vec(), value)));
@@ -378,5 +386,23 @@ impl<P: Pages> Iterator for Range<P> {
             self.path.clear(); // nothing comes after an error
         }
         result
+    }
+}
+
+/// Only the keys. Long values aren't read.
+pub struct Keys<P>(Range<P>);
+
+impl<P: Pages> Keys<P> {
+    pub fn new(mut range: Range<P>) -> Keys<P> {
+        range.values = false;
+        Keys(range)
+    }
+}
+
+impl<P: Pages> Iterator for Keys<P> {
+    type Item = Result<Vec<u8>, Error>;
+
+    fn next(&mut self) -> Option<Self::Item> {
+        self.0.next().map(|entry| entry.map(|(key, _)| key))
     }
 }

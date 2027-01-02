@@ -1,7 +1,7 @@
 caught by: written_while_saving
 --- a/src/pages.rs
 +++ b/src/pages.rs
-@@ -375,7 +375,10 @@
+@@ -376,7 +376,10 @@
              state = self.state();
              state.saving = false;
              match result {

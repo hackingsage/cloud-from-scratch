@@ -1,7 +1,7 @@
 caught by: a_view_never_changes
 --- a/src/pages.rs
 +++ b/src/pages.rs
-@@ -444,7 +444,7 @@
+@@ -446,7 +446,7 @@
          let (until, pages) = {
              let state = self.state();
              state.check()?;

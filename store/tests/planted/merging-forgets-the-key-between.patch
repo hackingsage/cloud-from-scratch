@@ -1,7 +1,7 @@
 caught by: a_neighbour_with_long_keys
 --- a/src/tree.rs
 +++ b/src/tree.rs
-@@ -273,7 +273,7 @@
+@@ -279,7 +279,7 @@
          if !node_a.leaf {
              // The first child on the right has no key of its own. The one between them comes down for it.
              between = node::branch_cell(above.key(left)?, node_b.child(0)?);
