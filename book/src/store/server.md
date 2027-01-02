@@ -80,7 +80,7 @@ For us, that's nearly nothing: all commands go to the writer together, and it us
 
 ## Next to the others
 
-Five rounds in random order, medians, in a Fedora VM on a Core Ultra 9 185H. A million keys of 16 bytes, values of 100. All of them wait for the disk at each commit. Per second:
+Five rounds in random order, medians, in a Fedora VM on a Core Ultra 9 185H. 200,000 keys of 16 bytes, values of 100. All of them wait for the disk at each commit. The files are in a folder in which btrfs doesn't copy on write (`chattr +C`), as it recommends for databases. Otherwise, all of them are slower. Per second:
 
 @@TABLE1@@
 

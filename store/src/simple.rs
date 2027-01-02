@@ -24,13 +24,13 @@ const HEADER: usize = 12;
 const REMOVED: u32 = u32::MAX;
 
 impl Simple {
-    // ANCHOR: open
     pub fn open(path: &Path) -> io::Result<Simple> {
         let folder = path.parent().filter(|p| !p.as_os_str().is_empty()).unwrap_or(Path::new("."));
         let name = path.file_name().and_then(|n| n.to_str()).ok_or(io::ErrorKind::InvalidFilename)?;
         Simple::open_with(&Folder::new(folder), name)
     }
 
+    // ANCHOR: open
     pub fn open_with(disk: &dyn Disk, name: &str) -> io::Result<Simple> {
         let file = disk.open(name)?;
         // The file's name belongs to the folder. If that isn't saved, the whole file may be gone after a power cut.

@@ -1,7 +1,7 @@
 caught by: tree_is_missing
 --- a/src/pages.rs
 +++ b/src/pages.rs
-@@ -162,7 +162,7 @@
+@@ -209,7 +209,7 @@
      if found.pages.keys().any(|no| no.0 >= found.total) {
          return Err(Error::Damaged(PageNo(0)));
      }
@@ -9,4 +9,4 @@ caught by: tree_is_missing
 +    if empty && found.total > 1 << 30 || !empty && in_tree.is_none() && !in_log(0) {
          return Err(Error::Damaged(PageNo(0)));
      }
-     if found.total > 0 {
+     // The last program has copied more than what's still right in the log. So there are pages in the tree's file that don't

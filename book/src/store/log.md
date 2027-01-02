@@ -71,7 +71,8 @@ The whole chapter is really about one table. Each line says what must be *on the
 |---|---|---|
 | A new store | the folder, and the log's header | the first entry |
 | Commit | the log | "OK", and readers may see it |
-| Clearing the log | the pages in the tree's file | the log may begin again |
+| Clearing the log | a note in the tree's file: "I need the log up to here" | the first copied page |
+| | all copied pages | the log may begin again |
 | The log begins again | its new header | the first new entry |
 | Opening | the log, written once more | showing it to anybody |
 

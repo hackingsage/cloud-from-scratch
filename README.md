@@ -188,7 +188,7 @@ kill -9 %1                                                      # start it again
 | One wait for many | 16 threads, 800 commits, and the disk was asked 111 times |
 | Next to SQLite and redb | @@R1@@ |
 | Next to Valkey | @@R2@@ |
-| Tests | a million random operations like Rust's `BTreeMap`, damaged and harmful files, the real `redis-cli`, and 30 planted mistakes, each caught by the test that's meant for it |
+| Tests | a million random operations like Rust's `BTreeMap`, damaged and harmful files, the real `redis-cli`, and 33 planted mistakes, each caught by the test that's meant for it |
 
 One writer at a time, one process per file, no SQL, and the file never gets shorter. The library has no dependencies and no `unsafe`. It needs Linux on x86-64, Rust 1.100, and `redis-cli` for the tests.
 [All numbers](book/data/store-bench.txt), measured in a Fedora VM on a Core Ultra 9 185H. For real work, take SQLite.

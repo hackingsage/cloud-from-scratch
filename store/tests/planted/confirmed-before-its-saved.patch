@@ -1,7 +1,7 @@
 caught by: every_single_moment
 --- a/src/pages.rs
 +++ b/src/pages.rs
-@@ -372,7 +372,7 @@
+@@ -426,7 +426,7 @@
              state.saving = true;
              let (end, head) = (state.end, state.last);
              drop(state);

@@ -1,7 +1,7 @@
 caught by: log_is_missing
 --- a/src/pages.rs
 +++ b/src/pages.rs
-@@ -146,10 +146,10 @@
+@@ -193,10 +193,10 @@
          // Without a header, there must be nothing at all. It was saved before anything else was written.
          // And without the log, the tree's file may be a mixture of old and new pages, if the last program was killed while it
          // copied them. Nobody could see that.

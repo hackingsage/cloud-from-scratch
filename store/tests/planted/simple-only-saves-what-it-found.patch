@@ -1,0 +1,11 @@
+caught by: the_simple_one
+--- a/src/simple.rs
++++ b/src/simple.rs
+@@ -49,7 +49,6 @@
+         let end = (bytes.len() - rest.len()) as u64;
+         // Was it saved? If that had failed for the program before us, Linux wouldn't say so again. So write it once more.
+         file.cut(end)?;
+-        file.write_at(&bytes[..end as usize], 0)?;
+         file.save()?;
+         Ok(Simple { file, end, broken: false, map })
+     }

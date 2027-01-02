@@ -78,15 +78,19 @@ Everything that was *confirmed*, yes. But the power may go while the last one is
 
 We read from the front, as long as the records are right. At the first wrong one, we stop, and cut off the rest. Was something lost? Only what was never confirmed. Nobody has got an "OK" for it.
 
-Look at the third line from the end. Why do we save what we've only *read*? Because "it's in the file" and "it's on the disk" are two different things. If just the program had crashed before, the last record may only be in Linux's memory. We'd show it to somebody, the power goes, and it never existed.
+Look at the end. Why do we write and save what we've only *read*? Because "it's in the file" and "it's on the disk" are two different things. If just the program had crashed before, the last record may only be in Linux's memory. We'd show it to somebody, the power goes, and it never existed.
 
-And look at `broken` in the first piece of code. If `sync_data` fails, we don't try again. More about that in [chapter 5](power.md), because that's a story of its own.
+I have to admit something here. In my first version, it only said `save`, and above it, the word "correct". Saving *is* enough if the program had crashed. But if saving had *failed* before, it does nothing at all, and says OK. You'll meet this trap in [chapter 5](power.md), and I had already found it there, in the large store. I just didn't look back at the small one. A reviewer did, and a test needed 107 tries to lose a confirmed change. If you find a mistake, ask at once: *where else have I made it?*
+
+And look at `broken` in the first piece of code. If `save` fails, we don't try again, for the same reason.
+
+(`save` is `sync_data`. Our store only talks to files through a small interface in `disk.rs`. In chapter 5, that pays off.)
 
 ## So what's missing?
 
 It's correct, it's short, and for some programs it's all they need. But:
 
-- **It reads its whole history at each start.** With a million records, that took @@SIMPLEOPEN@@ here.
+- **It reads its whole history at each start.** With 200,000 records, that took @@SIMPLEOPEN@@ here.
 - **The file only ever grows.** Change one key a million times, and you have a million records.
 - **Everything must fit into memory.**
 - **One change, one wait.** No way to change two things together, or none of them.

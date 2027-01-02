@@ -1,12 +1,12 @@
 caught by: damaged_while_its_running
 --- a/src/pages.rs
 +++ b/src/pages.rs
-@@ -454,7 +454,7 @@
-         for (no, entry) in &pages {
-             // If it's damaged, nobody may write any more: after the next opening, all that comes behind it would be gone.
-             let page = log::page(&*self.log, *entry, *no).map_err(|e| self.broken(e))?;
--            let page = page.ok_or_else(|| self.broken(Error::Damaged(*no)))?;
-+            let page = page.ok_or(Error::Damaged(*no))?;
-             self.tree.write_at(page.bytes(), no.place()).map_err(|e| self.broken(e))?;
-             lock(&self.cache).put(Key::Tree(*no), Arc::new(page));
-         }
+@@ -515,7 +515,7 @@
+         copy_pages(&*self.tree, &*self.log, (salt, until), &pages, |no, page| {
+             lock(&self.cache).put(Key::Tree(no), Arc::new(page));
+         })
+-        .map_err(|e| self.broken(e))?;
++        .map_err(|e| if matches!(e, Error::Damaged(_)) { e } else { self.broken(e) })?;
+         let mut state = self.state();
+         state.copied = state.copied.max(until);
+         Ok(())

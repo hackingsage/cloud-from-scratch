@@ -1,12 +1,12 @@
 caught by: saving_fails_once
 --- a/src/pages.rs
 +++ b/src/pages.rs
-@@ -167,7 +167,7 @@
+@@ -219,7 +219,7 @@
      }
      if found.total > 0 {
          // It may only be in Linux's memory. Nobody may see it before it's safe.
 -        log::write_again(&*log, found.end)?;
 +        log.save()?;
-         for (no, entry) in &found.pages {
-             let page = log::page(&*log, *entry, *no)?.ok_or(Error::Damaged(PageNo(0)))?;
-             tree.write_at(page.bytes(), no.place())?;
+         copy_pages(&*tree, &*log, (header.salt, found.end), &found.pages.into_iter().collect(), |_, _| {})?;
+     }
+     // Also if it was there already. Saving it may have failed for the program before us, and nobody would tell us.

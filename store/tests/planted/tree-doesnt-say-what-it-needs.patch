@@ -1,0 +1,12 @@
+caught by: damaged_after_some_was_copied
+--- a/src/pages.rs
++++ b/src/pages.rs
+@@ -214,7 +214,7 @@
+     }
+     // The last program has copied more than what's still right in the log. So there are pages in the tree's file that don't
+     // fit to anything else.
+-    if zero.as_ref().and_then(needs).is_some_and(|(salt, entry)| salt == header.salt && entry > found.end) {
++    if zero.as_ref().and_then(needs).is_some_and(|(salt, entry)| salt == header.salt && entry == u64::MAX) {
+         return Err(Error::Damaged(PageNo(0)));
+     }
+     if found.total > 0 {

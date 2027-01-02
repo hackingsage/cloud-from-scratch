@@ -1,7 +1,7 @@
 caught by: saving_fails_once
 --- a/src/pages.rs
 +++ b/src/pages.rs
-@@ -176,7 +176,9 @@
+@@ -224,7 +224,9 @@
      }
      // Also if it was there already. Saving it may have failed for the program before us, and nobody would tell us.
      let header = if tree.length()? == 0 { header } else { header.next() };
@@ -9,6 +9,6 @@ caught by: saving_fails_once
 +    if header.again {
 +        header.write(&*log)?;
 +    }
-     let new = tree.length()? == 0;
-     let head = match new {
-         true => Head { name: header.name, total: 1, root: PageNo(0), free: PageNo(0), keys: 0 },
+     if log.length()? > log::HEADER {
+         let _ = log.cut(log::HEADER); // only to give back space, so it doesn't matter if it fails
+     }

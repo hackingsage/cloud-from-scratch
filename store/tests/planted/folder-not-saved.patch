@@ -1,7 +1,7 @@
 caught by: every_single_moment
 --- a/src/pages.rs
 +++ b/src/pages.rs
-@@ -148,7 +148,6 @@
+@@ -195,7 +195,6 @@
          // copied them. Nobody could see that.
          None if !empty || !is_blank(&*log)? => return Err(Error::Damaged(PageNo(0))),
          None => {

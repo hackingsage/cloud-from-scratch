@@ -32,7 +32,7 @@ A reader only has to remember *how long the log was* when it began. For each pag
 {{#include ../../../store/src/pages.rs:read}}
 ```
 
-No reader ever waits for the writer, and the writer for no reader. In a test, four threads moved money, and four others added up all accounts at the same time. In five seconds, there were 4,544 transfers and 141,268 complete sums, and every sum was right.
+No reader ever waits for the writer, and the writer for no reader (with one short exception that comes below). In a test, four threads moved money, and four others added up all accounts at the same time. In five seconds, there were 4,544 transfers and 141,268 complete sums, and every sum was right.
 
 ## Not too early
 
@@ -68,9 +68,17 @@ And when may the log begin again? When everything is copied, and when no reader 
 {{#include ../../../store/src/pages.rs:clear}}
 ```
 
+The copying itself is the same when clearing and after a crash. Its first step looks strange: it writes a note into page 0, and waits for the disk only for that.
+
+```rust
+{{#include ../../../store/src/pages.rs:copy_pages}}
+```
+
+From the first copied page on, the tree's file is a mixture, and only right *together with the log*. If a bit flips in the log later, reading it ends too early, and we'd put old pages over newer ones without noticing. So the file itself says how much of the log it needs. If there's less, that's an error and not a guess.
+
 A reader that never ends stops all of this. Nothing breaks, but the log grows and grows. That's one of the most common problems with databases in real life: somebody has opened a transaction, gone to lunch, and the disk is full. In PostgreSQL, it's the same with old versions in the tables. You'll hear the question in interviews: *"Our database gets bigger and bigger, although we delete things. What do you look for?"*
 
-What about many *short* readers, of which there's always one? If we only waited for a moment without any, it might never come. So for a moment, we stop the writer. New readers then see everything that there is, and they don't disturb us. We only wait for the old ones, at most a tenth of a second. If that isn't enough, we go on and try again later.
+What about many *short* readers, of which there's always one? If we only waited for a moment without any, it might never come. So for a moment, we stop the writer. New readers then see everything that there is, and they don't disturb us. We only wait for the old ones, at most a tenth of a second. If that isn't enough, we go on and try again later. That isn't free: if there are always readers that need longer, the writer stands still for a tenth of a second again and again. In an extreme case, a reviewer measured 5,500 commits in four seconds instead of 284,000. It's a setting (`patience`), and like most settings, it only moves the problem: a longer log, or a slower writer.
 
 ## Pages in memory
 

@@ -1,0 +1,12 @@
+caught by: damage_that_a_reader_finds
+--- a/src/pages.rs
++++ b/src/pages.rs
+@@ -335,7 +335,7 @@
+         let page = match entry {
+             // If the log is damaged, nobody may write any more: after the next opening, all behind it would be gone.
+             Some(entry) => {
+-                Some(log::page(&*self.log, entry, no)?.ok_or_else(|| self.broken(Error::Damaged(no)))?)
++                Some(log::page(&*self.log, entry, no)?.ok_or(Error::Damaged(no))?)
+             }
+             None => page_in(&*self.tree, no)?,
+         };

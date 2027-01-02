@@ -1,12 +1,12 @@
 caught by: every_single_moment
 --- a/src/pages.rs
 +++ b/src/pages.rs
-@@ -459,7 +459,7 @@
-             lock(&self.cache).put(Key::Tree(*no), Arc::new(page));
-         }
-         if !pages.is_empty() {
--            self.tree.save().map_err(|e| self.broken(e))?;
-+            let _ = self.tree.length();
-         }
-         let mut state = self.state();
-         state.copied = state.copied.max(until);
+@@ -94,7 +94,7 @@
+         tree.write_at(page.bytes(), no.place())?;
+         copied(*no, page);
+     }
+-    Ok(tree.save()?)
++    Ok(())
+ }
+ // ANCHOR_END: copy_pages
+ 
