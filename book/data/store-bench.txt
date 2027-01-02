@@ -1,0 +1,312 @@
+# 2027-01-02 18:52, Intel(R) Core(TM) Ultra 9 185H, 8 virtual processors, Linux 7.3.6-200.fc44.x86_64, in a VM
+# 5 rounds; load before: 1.03. 200,000 keys of 16 bytes with values of 100
+# per second, if it doesn't say something else
+1 ours, load in order: 471117.30
+1 ours, MiB, loaded in order: 25.60
+1 redb, load in order: 670562.20
+1 redb, MiB, loaded in order: 34.00
+1 ours, server SET, 1 clients, 1 at once: 1656.54
+1 ours, server GET, 1 clients, 1 at once: 16191.71
+1 ours, server SET, 50 clients, 1 at once: 16260.16
+1 ours, server GET, 50 clients, 1 at once: 137362.64
+1 ours, server SET, 50 clients, 16 at once: 27225.70
+1 ours, server GET, 50 clients, 16 at once: 813669.69
+1 ours, load at random: 44158.60
+1 ours, MiB, loaded at random: 42.90
+1 ours, read, 1 threads: 1450167.60
+1 ours, read, 4 threads: 1144514.50
+1 ours, walk: 14702738.60
+1 ours, read, 4 threads next to a writer: 985933.30
+1 ours, save, 1 thread next to 4 readers: 1965.80
+1 valkey, server SET, 1 clients, 1 at once: 1919.39
+1 valkey, server GET, 1 clients, 1 at once: 21468.44
+1 valkey, server SET, 50 clients, 1 at once: 35714.29
+1 valkey, server GET, 50 clients, 1 at once: 143163.92
+1 valkey, server SET, 50 clients, 16 at once: 381679.41
+1 valkey, server GET, 50 clients, 16 at once: 1420454.50
+1 sqlite, load in order: 607291.30
+1 sqlite, MiB, loaded in order: 30.00
+1 redb, load at random: 67840.90
+1 redb, MiB, loaded at random: 68.00
+1 redb, read, 1 threads: 1985501.20
+1 redb, read, 4 threads: 6765636.00
+1 redb, walk: 13856388.00
+1 redb, read, 4 threads next to a writer: 6065700.00
+1 redb, save, 1 thread next to 4 readers: 1327.00
+1 ours, open after a crash, milliseconds: 16.58
+1 simple, save, 1 threads: 2367.50
+1 simple, save, 16 threads: 2342.10
+1 simple, open after a crash, milliseconds: 142.29
+1 redb, open after a crash, milliseconds: 34.68
+1 redb, save, 1 threads: 1731.20
+1 redb, save, 16 threads: 1647.50
+1 sqlite, save, 1 threads: 2022.20
+1 sqlite, save, 16 threads: 1416.30
+1 ours, save, 1 threads: 2170.00
+1 ours, save, 16 threads: 7671.00
+1 sqlite, open after a crash, milliseconds: 3.77
+1 sqlite, load at random: 43835.50
+1 sqlite, MiB, loaded at random: 34.70
+1 sqlite, read, 1 threads: 1208341.80
+1 sqlite, read, 4 threads: 3577577.60
+1 sqlite, walk: 9952030.20
+1 sqlite, read, 4 threads next to a writer: 1606500.00
+1 sqlite, save, 1 thread next to 4 readers: 1487.50
+2 ours, load at random: 44806.00
+2 ours, MiB, loaded at random: 42.90
+2 ours, read, 1 threads: 1469145.00
+2 ours, read, 4 threads: 1157796.20
+2 ours, walk: 16113077.70
+2 ours, read, 4 threads next to a writer: 1012600.00
+2 ours, save, 1 thread next to 4 readers: 1800.90
+2 sqlite, load in order: 563327.60
+2 sqlite, MiB, loaded in order: 30.00
+2 ours, open after a crash, milliseconds: 18.71
+2 ours, save, 1 threads: 2171.90
+2 ours, save, 16 threads: 7982.30
+2 redb, load at random: 73272.60
+2 redb, MiB, loaded at random: 68.00
+2 redb, read, 1 threads: 2081527.90
+2 redb, read, 4 threads: 6844064.90
+2 redb, walk: 15077788.20
+2 redb, read, 4 threads next to a writer: 6068100.00
+2 redb, save, 1 thread next to 4 readers: 1454.90
+2 sqlite, load at random: 41868.70
+2 sqlite, MiB, loaded at random: 34.70
+2 sqlite, read, 1 threads: 1198775.40
+2 sqlite, read, 4 threads: 3554240.90
+2 sqlite, walk: 10245229.30
+2 sqlite, read, 4 threads next to a writer: 909133.30
+2 sqlite, save, 1 thread next to 4 readers: 1324.80
+2 ours, server SET, 1 clients, 1 at once: 1661.13
+2 ours, server GET, 1 clients, 1 at once: 16722.41
+2 ours, server SET, 50 clients, 1 at once: 16339.87
+2 ours, server GET, 50 clients, 1 at once: 138600.14
+2 ours, server SET, 50 clients, 16 at once: 27114.97
+2 ours, server GET, 50 clients, 16 at once: 846023.69
+2 redb, open after a crash, milliseconds: 32.90
+2 simple, open after a crash, milliseconds: 138.46
+2 valkey, server SET, 1 clients, 1 at once: 1897.53
+2 valkey, server GET, 1 clients, 1 at once: 22502.25
+2 valkey, server SET, 50 clients, 1 at once: 35169.99
+2 valkey, server GET, 50 clients, 1 at once: 143266.47
+2 valkey, server SET, 50 clients, 16 at once: 364963.53
+2 valkey, server GET, 50 clients, 16 at once: 1490313.00
+2 redb, load in order: 358383.50
+2 redb, MiB, loaded in order: 34.00
+2 ours, load in order: 515792.90
+2 ours, MiB, loaded in order: 25.60
+2 sqlite, open after a crash, milliseconds: 3.51
+2 simple, save, 1 threads: 2362.80
+2 simple, save, 16 threads: 2234.50
+2 redb, save, 1 threads: 1698.60
+2 redb, save, 16 threads: 1634.20
+2 sqlite, save, 1 threads: 1968.50
+2 sqlite, save, 16 threads: 1838.10
+3 sqlite, load in order: 601464.90
+3 sqlite, MiB, loaded in order: 30.00
+3 ours, save, 1 threads: 2079.50
+3 ours, save, 16 threads: 7575.10
+3 valkey, server SET, 1 clients, 1 at once: 1915.71
+3 valkey, server GET, 1 clients, 1 at once: 22075.05
+3 valkey, server SET, 50 clients, 1 at once: 36674.82
+3 valkey, server GET, 50 clients, 1 at once: 138888.89
+3 valkey, server SET, 50 clients, 16 at once: 389105.06
+3 valkey, server GET, 50 clients, 16 at once: 1400560.25
+3 ours, open after a crash, milliseconds: 18.60
+3 ours, load at random: 42450.50
+3 ours, MiB, loaded at random: 42.90
+3 ours, read, 1 threads: 1406502.40
+3 ours, read, 4 threads: 1155055.80
+3 ours, walk: 15629509.40
+3 ours, read, 4 threads next to a writer: 992333.30
+3 ours, save, 1 thread next to 4 readers: 1476.20
+3 redb, load in order: 630548.30
+3 redb, MiB, loaded in order: 34.00
+3 simple, save, 1 threads: 2518.80
+3 simple, save, 16 threads: 2343.80
+3 sqlite, load at random: 43072.20
+3 sqlite, MiB, loaded at random: 34.70
+3 sqlite, read, 1 threads: 1162994.20
+3 sqlite, read, 4 threads: 3572772.80
+3 sqlite, walk: 9717450.10
+3 sqlite, read, 4 threads next to a writer: 567800.00
+3 sqlite, save, 1 thread next to 4 readers: 1308.50
+3 redb, load at random: 73814.10
+3 redb, MiB, loaded at random: 68.00
+3 redb, read, 1 threads: 1975441.80
+3 redb, read, 4 threads: 6872506.20
+3 redb, walk: 14627185.90
+3 redb, read, 4 threads next to a writer: 5911833.30
+3 redb, save, 1 thread next to 4 readers: 1379.10
+3 redb, open after a crash, milliseconds: 33.78
+3 sqlite, save, 1 threads: 1925.10
+3 sqlite, save, 16 threads: 1868.20
+3 simple, open after a crash, milliseconds: 138.07
+3 redb, save, 1 threads: 1749.20
+3 redb, save, 16 threads: 1614.60
+3 ours, load in order: 524088.40
+3 ours, MiB, loaded in order: 25.60
+3 ours, server SET, 1 clients, 1 at once: 1667.59
+3 ours, server GET, 1 clients, 1 at once: 16318.54
+3 ours, server SET, 50 clients, 1 at once: 16465.42
+3 ours, server GET, 50 clients, 1 at once: 132802.12
+3 ours, server SET, 50 clients, 16 at once: 27762.35
+3 ours, server GET, 50 clients, 16 at once: 867302.69
+3 sqlite, open after a crash, milliseconds: 4.18
+4 redb, load at random: 74406.10
+4 redb, MiB, loaded at random: 68.00
+4 redb, read, 1 threads: 1991666.90
+4 redb, read, 4 threads: 6805911.80
+4 redb, walk: 14461449.80
+4 redb, read, 4 threads next to a writer: 6122266.70
+4 redb, save, 1 thread next to 4 readers: 1409.80
+4 sqlite, load in order: 579937.90
+4 sqlite, MiB, loaded in order: 30.00
+4 redb, load in order: 682197.00
+4 redb, MiB, loaded in order: 34.00
+4 ours, server SET, 1 clients, 1 at once: 1695.87
+4 ours, server GET, 1 clients, 1 at once: 16281.34
+4 ours, server SET, 50 clients, 1 at once: 16492.58
+4 ours, server GET, 50 clients, 1 at once: 138121.55
+4 ours, server SET, 50 clients, 16 at once: 28121.48
+4 ours, server GET, 50 clients, 16 at once: 841042.88
+4 simple, open after a crash, milliseconds: 154.60
+4 sqlite, save, 1 threads: 1981.10
+4 sqlite, save, 16 threads: 1854.10
+4 ours, open after a crash, milliseconds: 17.99
+4 valkey, server SET, 1 clients, 1 at once: 1788.91
+4 valkey, server GET, 1 clients, 1 at once: 21240.44
+4 valkey, server SET, 50 clients, 1 at once: 35928.14
+4 valkey, server GET, 50 clients, 1 at once: 142146.42
+4 valkey, server SET, 50 clients, 16 at once: 395256.94
+4 valkey, server GET, 50 clients, 16 at once: 1436781.62
+4 sqlite, open after a crash, milliseconds: 3.62
+4 sqlite, load at random: 41729.70
+4 sqlite, MiB, loaded at random: 34.70
+4 sqlite, read, 1 threads: 1152410.50
+4 sqlite, read, 4 threads: 3619587.70
+4 sqlite, walk: 9831986.10
+4 sqlite, read, 4 threads next to a writer: 2643666.70
+4 sqlite, save, 1 thread next to 4 readers: 1677.80
+4 simple, save, 1 threads: 2491.60
+4 simple, save, 16 threads: 2363.80
+4 redb, save, 1 threads: 1744.70
+4 redb, save, 16 threads: 1608.10
+4 redb, open after a crash, milliseconds: 33.06
+4 ours, load at random: 43140.50
+4 ours, MiB, loaded at random: 42.90
+4 ours, read, 1 threads: 1425726.80
+4 ours, read, 4 threads: 1148508.40
+4 ours, walk: 15042117.90
+4 ours, read, 4 threads next to a writer: 1098266.70
+4 ours, save, 1 thread next to 4 readers: 1888.50
+4 ours, load in order: 485807.00
+4 ours, MiB, loaded in order: 25.60
+4 ours, save, 1 threads: 2115.60
+4 ours, save, 16 threads: 8049.60
+5 simple, save, 1 threads: 2481.00
+5 simple, save, 16 threads: 2365.60
+5 redb, save, 1 threads: 1719.60
+5 redb, save, 16 threads: 1640.40
+5 valkey, server SET, 1 clients, 1 at once: 1851.85
+5 valkey, server GET, 1 clients, 1 at once: 21450.02
+5 valkey, server SET, 50 clients, 1 at once: 35885.17
+5 valkey, server GET, 50 clients, 1 at once: 136332.66
+5 valkey, server SET, 50 clients, 16 at once: 377358.50
+5 valkey, server GET, 50 clients, 16 at once: 1396648.00
+5 ours, server SET, 1 clients, 1 at once: 1634.88
+5 ours, server GET, 1 clients, 1 at once: 16249.59
+5 ours, server SET, 50 clients, 1 at once: 16666.67
+5 ours, server GET, 50 clients, 1 at once: 129449.84
+5 ours, server SET, 50 clients, 16 at once: 27005.13
+5 ours, server GET, 50 clients, 16 at once: 803858.56
+5 sqlite, open after a crash, milliseconds: 3.61
+5 sqlite, load at random: 41987.30
+5 sqlite, MiB, loaded at random: 34.70
+5 sqlite, read, 1 threads: 1176864.40
+5 sqlite, read, 4 threads: 3619036.70
+5 sqlite, walk: 9813034.20
+5 sqlite, read, 4 threads next to a writer: 1925800.00
+5 sqlite, save, 1 thread next to 4 readers: 1073.90
+5 sqlite, load in order: 615190.90
+5 sqlite, MiB, loaded in order: 30.00
+5 ours, load in order: 502982.40
+5 ours, MiB, loaded in order: 25.60
+5 simple, open after a crash, milliseconds: 142.83
+5 redb, load in order: 704186.20
+5 redb, MiB, loaded in order: 34.00
+5 ours, save, 1 threads: 2101.90
+5 ours, save, 16 threads: 7291.20
+5 sqlite, save, 1 threads: 2011.30
+5 sqlite, save, 16 threads: 1785.30
+5 redb, open after a crash, milliseconds: 32.20
+5 ours, open after a crash, milliseconds: 15.04
+5 redb, load at random: 74401.00
+5 redb, MiB, loaded at random: 68.00
+5 redb, read, 1 threads: 2035820.00
+5 redb, read, 4 threads: 6875111.80
+5 redb, walk: 14263681.00
+5 redb, read, 4 threads next to a writer: 6094800.00
+5 redb, save, 1 thread next to 4 readers: 1303.70
+5 ours, load at random: 43798.20
+5 ours, MiB, loaded at random: 42.90
+5 ours, read, 1 threads: 1420387.50
+5 ours, read, 4 threads: 1147080.70
+5 ours, walk: 14981839.00
+5 ours, read, 4 threads next to a writer: 1007900.00
+5 ours, save, 1 thread next to 4 readers: 1830.70
+
+# The virtual disk loses interrupts: 456 s of waiting were left out, and 15 measurements repeated
+# medians (lowest to highest)
+load in order                              ours        502982.4 (471117.3 to 524088.4)
+load in order                              sqlite      601464.9 (563327.6 to 615190.9)
+load in order                              redb        670562.2 (358383.5 to 704186.2)
+MiB, loaded in order                       ours            25.6 (25.6 to 25.6)
+MiB, loaded in order                       sqlite          30.0 (30.0 to 30.0)
+MiB, loaded in order                       redb            34.0 (34.0 to 34.0)
+server SET, 1 clients, 1 at once           ours          1661.1 (1634.9 to 1695.9)
+server SET, 1 clients, 1 at once           valkey        1897.5 (1788.9 to 1919.4)
+server GET, 1 clients, 1 at once           ours         16281.3 (16191.7 to 16722.4)
+server GET, 1 clients, 1 at once           valkey       21468.4 (21240.4 to 22502.2)
+server SET, 50 clients, 1 at once          ours         16465.4 (16260.2 to 16666.7)
+server SET, 50 clients, 1 at once          valkey       35885.2 (35170.0 to 36674.8)
+server GET, 50 clients, 1 at once          ours        137362.6 (129449.8 to 138600.1)
+server GET, 50 clients, 1 at once          valkey      142146.4 (136332.7 to 143266.5)
+server SET, 50 clients, 16 at once         ours         27225.7 (27005.1 to 28121.5)
+server SET, 50 clients, 16 at once         valkey      381679.4 (364963.5 to 395256.9)
+server GET, 50 clients, 16 at once         ours        841042.9 (803858.6 to 867302.7)
+server GET, 50 clients, 16 at once         valkey     1420454.5 (1396648.0 to 1490313.0)
+load at random                             ours         43798.2 (42450.5 to 44806.0)
+load at random                             sqlite       41987.3 (41729.7 to 43835.5)
+load at random                             redb         73814.1 (67840.9 to 74406.1)
+MiB, loaded at random                      ours            42.9 (42.9 to 42.9)
+MiB, loaded at random                      sqlite          34.7 (34.7 to 34.7)
+MiB, loaded at random                      redb            68.0 (68.0 to 68.0)
+read, 1 threads                            ours       1425726.8 (1406502.4 to 1469145.0)
+read, 1 threads                            sqlite     1176864.4 (1152410.5 to 1208341.8)
+read, 1 threads                            redb       1991666.9 (1975441.8 to 2081527.9)
+read, 4 threads                            ours       1148508.4 (1144514.5 to 1157796.2)
+read, 4 threads                            sqlite     3577577.6 (3554240.9 to 3619587.7)
+read, 4 threads                            redb       6844064.9 (6765636.0 to 6875111.8)
+walk                                       ours      15042117.9 (14702738.6 to 16113077.7)
+walk                                       sqlite     9831986.1 (9717450.1 to 10245229.3)
+walk                                       redb      14461449.8 (13856388.0 to 15077788.2)
+read, 4 threads next to a writer           ours       1007900.0 (985933.3 to 1098266.7)
+read, 4 threads next to a writer           sqlite     1606500.0 (567800.0 to 2643666.7)
+read, 4 threads next to a writer           redb       6068100.0 (5911833.3 to 6122266.7)
+save, 1 thread next to 4 readers           ours          1830.7 (1476.2 to 1965.8)
+save, 1 thread next to 4 readers           sqlite        1324.8 (1073.9 to 1677.8)
+save, 1 thread next to 4 readers           redb          1379.1 (1303.7 to 1454.9)
+open after a crash, milliseconds           ours            18.0 (15.0 to 18.7)
+open after a crash, milliseconds           sqlite           3.6 (3.5 to 4.2)
+open after a crash, milliseconds           redb            33.1 (32.2 to 34.7)
+open after a crash, milliseconds           simple         142.3 (138.1 to 154.6)
+save, 1 threads                            ours          2115.6 (2079.5 to 2171.9)
+save, 1 threads                            sqlite        1981.1 (1925.1 to 2022.2)
+save, 1 threads                            redb          1731.2 (1698.6 to 1749.2)
+save, 1 threads                            simple        2481.0 (2362.8 to 2518.8)
+save, 16 threads                           ours          7671.0 (7291.2 to 8049.6)
+save, 16 threads                           sqlite        1838.1 (1416.3 to 1868.2)
+save, 16 threads                           redb          1634.2 (1608.1 to 1647.5)
+save, 16 threads                           simple        2343.8 (2234.5 to 2365.6)

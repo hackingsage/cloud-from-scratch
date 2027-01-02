@@ -186,8 +186,8 @@ kill -9 %1                                                      # start it again
 | Real files | `kill -9` in the middle of writing, 200 times |
 | Readers next to a writer | 4,544 money transfers next to 141,268 complete sums in five seconds, and every sum was right |
 | One wait for many | 16 threads, 800 commits, and the disk was asked 111 times |
-| Next to SQLite and redb | @@R1@@ |
-| Next to Valkey | @@R2@@ |
+| Next to SQLite and redb | saving one change is as fast with one thread, and four times as fast with 16, because they share a wait. Loading is a little slower to 1.7 times as slow as redb. Reading with four threads is 3 to 6 times slower, because all pages go through the same locks |
+| Next to Valkey | with one change at a time 0.9 times as fast, and with 50 clients half as fast. With 16 commands at once, Valkey is 14 times as fast: it logs the change, and we log the page |
 | Tests | a million random operations like Rust's `BTreeMap`, damaged and harmful files, the real `redis-cli`, and 33 planted mistakes, each caught by the test that's meant for it |
 
 One writer at a time, one process per file, no SQL, and the file never gets shorter. The library has no dependencies and no `unsafe`. It needs Linux on x86-64, Rust 1.100, and `redis-cli` for the tests.

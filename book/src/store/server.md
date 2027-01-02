@@ -82,15 +82,55 @@ For us, that's nearly nothing: all commands go to the writer together, and it us
 
 Five rounds in random order, medians, in a Fedora VM on a Core Ultra 9 185H. 200,000 keys of 16 bytes, values of 100. All of them wait for the disk at each commit. The files are in a folder in which btrfs doesn't copy on write (`chattr +C`), as it recommends for databases. Otherwise, all of them are slower. Per second:
 
-@@TABLE1@@
+| | Ours | SQLite | redb | `simple.rs` |
+|---|---|---|---|---|
+| Save one change, 1 thread | 2,120 | 1,980 | 1,730 | **2,480** |
+| Save one change, 16 threads | **7,670** | 1,840 | 1,630 | 2,340 |
+| Load in order, 1,000 per commit | 503,000 | 601,000 | **671,000** | - |
+| Load at random, 1,000 per commit | 43,800 | 42,000 | **73,800** | - |
+| Read at random, 1 thread | 1,430,000 | 1,180,000 | **1,990,000** | - |
+| Read at random, 4 threads | 1,150,000 | 3,580,000 | **6,840,000** | - |
+| The same next to a writer | 1,010,000 | 1,610,000 | **6,070,000** | - |
+| and the writer next to them | **1,830** | 1,320 | 1,380 | - |
+| Walk through everything | **15,000,000** | 9,830,000 | 14,500,000 | - |
+| Size in MiB, loaded in order | **25.6** | 30.0 | 34.0 | - |
+| Size in MiB, loaded at random | 42.9 | **34.7** | 68.0 | - |
+| Open after a crash, milliseconds | 18.0 | **3.6** | 33.1 | 142 |
 
-@@TEXT1@@
+With one thread, all of them save about 2,000 changes per second. That isn't the speed of the programs, it's the speed of the disk.
+
+> [!IMPORTANT]
+> **Pause and predict**
+>
+> With 16 threads, ours is four times as fast as SQLite and redb. Why doesn't it help *them* that there are more threads?
+
+They have one writer at a time, as we do. But theirs keeps the lock while it waits for the disk. Ours gives it back before, and the next ones come into the log in the meantime. That's the group commit from [the last chapter](readers.md), and it's the only place where we clearly win.
+
+The price is somewhere else. Look at reading with four threads: redb gets more than three times as fast, and ours gets *slower* than with one. For each single page, we take the same few locks: for the log, for the state, and for the cache. Four threads mostly stand in line there. It's marked as a `shortcut` in `pages.rs`, and it's the first thing that I'd change for a real program.
+
+And after loading at random, our file has 43 MiB instead of 26. Pages that were split are half empty, and the log is still there as well.
 
 And the server, next to Valkey with `appendfsync always`, asked by `valkey-benchmark`:
 
-@@TABLE2@@
+| | Ours | Valkey |
+|---|---|---|
+| `SET`, 1 client | 1,660 | **1,900** |
+| `GET`, 1 client | 16,300 | **21,500** |
+| `SET`, 50 clients | 16,500 | **35,900** |
+| `GET`, 50 clients | 137,000 | **142,000** |
+| `SET`, 50 clients, 16 commands at once | 27,200 | **382,000** |
+| `GET`, 50 clients, 16 commands at once | 841,000 | **1,420,000** |
 
-@@TEXT2@@
+When reading, we're close behind. With one change at a time, too. But with 16 commands at once, Valkey is **14 times as fast**, and no clever trick would help us there.
+
+Valkey writes down what was asked: some 150 bytes for each `SET`. We write a whole page of 4,096 bytes, because one entry in it has changed, and some time later the same page once more into the tree's file. At 27,000 per second, that's over 100 MB each second, only for the log. This is called *write amplification*, and it's the price of logging pages instead of changes. In return, Valkey must keep everything in memory, and reads its whole history when it starts.
+
+> [!WARNING]
+> **Common mistake: believing a good number**
+>
+> My first table said that SQLite saves *ten million* changes per second with 16 threads. I was about to write it down. But the disk only manages 2,000 waits per second, so it couldn't be true. I had made two mistakes in the measurement. It took out the pauses of my broken virtual disk, and took out much too much. And one test wrote the same value again and again, and SQLite is clever enough not to save anything then.
+>
+> Before you measure, write down what's *possible*. Here it's one division: one second by the time of one wait. Whatever lies far above is a discovery or a mistake, and it's nearly always a mistake.
 
 > [!NOTE]
 > **What could be different**

@@ -90,7 +90,7 @@ And look at `broken` in the first piece of code. If `save` fails, we don't try a
 
 It's correct, it's short, and for some programs it's all they need. But:
 
-- **It reads its whole history at each start.** With 200,000 records, that took @@SIMPLEOPEN@@ here.
+- **It reads its whole history at each start.** With 200,000 records, that took 0.14 seconds here. With a hundred times as many, it would be 14.
 - **The file only ever grows.** Change one key a million times, and you have a million records.
 - **Everything must fit into memory.**
 - **One change, one wait.** No way to change two things together, or none of them.
