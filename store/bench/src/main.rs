@@ -36,61 +36,61 @@ fn change(n: u64) -> Change {
     (key, value)
 }
 
-/// Some virtual disks now and then lose the message that something is done, and Linux only looks for itself after 30 seconds.
-/// That has nothing to do with the store. So whatever takes longer than this is left out, with its time.
+/// Some virtual disks now and then lose the message that something is done, and Linux only looks for itself after many seconds.
+/// That has nothing to do with the store. So if nobody gets anything done for longer than this, that time is left out.
 const LOST: Duration = Duration::from_secs(1);
 
-/// When did somebody wait for that? From when to when
-static WAITS: Mutex<Vec<(Instant, Instant)>> = Mutex::new(Vec::new());
+/// When was the last commit done, by anybody? And how much time was lost since the clock was started?
+struct Clock(Instant, Mutex<(Instant, Duration)>);
 
-/// One change, or several in one commit. `false`: it doesn't count.
-fn write(engine: &dyn Engine, changes: &[Change]) -> bool {
-    let begin = Instant::now();
-    engine.write(changes);
-    let normal = begin.elapsed() < LOST;
-    if !normal {
-        WAITS.lock().unwrap().push((begin, Instant::now()));
+impl Clock {
+    fn start() -> Clock {
+        Clock(Instant::now(), Mutex::new((Instant::now(), Duration::ZERO)))
     }
-    normal
+
+    /// One transaction
+    fn write(&self, engine: &dyn Engine, changes: &[Change]) {
+        engine.write(changes);
+        let (last, lost) = &mut *self.1.lock().unwrap();
+        // Not how long this one has waited: with many threads, each waits for the others, and that's the store's business.
+        let pause = last.elapsed();
+        if pause > LOST {
+            *lost += pause;
+        }
+        *last = Instant::now();
+    }
+
+    fn seconds(&self) -> f64 {
+        let lost = self.1.lock().unwrap().1;
+        if !lost.is_zero() {
+            eprintln!("left out: {:.0} s", lost.as_secs_f64());
+        }
+        (self.0.elapsed() - lost).as_secs_f64()
+    }
 }
 
-/// The time since then, without the lost one. Several threads may have waited at the same moment.
-fn time_since(begin: Instant) -> f64 {
-    let mut waits: Vec<_> = WAITS.lock().unwrap().drain(..).collect();
-    waits.sort();
-    let (mut lost, mut until) = (Duration::ZERO, begin);
-    for (from, to) in waits {
-        lost += to.saturating_duration_since(from.max(until));
-        until = until.max(to);
-    }
-    if !lost.is_zero() {
-        eprintln!("left out: {:.0} s", lost.as_secs_f64());
-    }
-    (begin.elapsed() - lost).as_secs_f64()
-}
-
-/// How often per second can this be done by so many threads? `f` says whether it counts.
-fn per_second(threads: u64, f: impl Fn(u64, u64) -> bool + Sync) -> f64 {
-    let (over, count) = (AtomicBool::new(false), AtomicU64::new(0));
-    let begin = Instant::now();
+/// How often per second can this be done by so many threads?
+fn per_second(threads: u64, f: impl Fn(&Clock, u64, u64) + Sync) -> f64 {
+    let (over, count, clock) = (AtomicBool::new(false), AtomicU64::new(0), Clock::start());
     thread::scope(|s| {
         for t in 0..threads {
-            let (f, over, count) = (&f, &over, &count);
+            let (f, over, count, clock) = (&f, &over, &count, &clock);
             s.spawn(move || {
                 let mut n = 0;
                 while !over.load(Relaxed) {
-                    count.fetch_add(f(t, n) as u64, Relaxed);
+                    f(clock, t, n);
                     n += 1;
                 }
+                count.fetch_add(n, Relaxed);
             });
         }
         thread::sleep(TIME);
         over.store(true, Relaxed);
     });
-    count.load(Relaxed) as f64 / time_since(begin)
+    count.load(Relaxed) as f64 / clock.seconds()
 }
 
-fn read_some(engine: &dyn Engine, t: u64, n: u64) -> bool {
+fn read_some(engine: &dyn Engine, t: u64, n: u64) {
     // A hundred at once, so that beginning a transaction doesn't matter much
     let keys: Vec<_> = (0..100).map(|i| key(mixed(mixed(t << 40 | n << 8 | i) % COUNT))).collect();
     let mut at = 0;
@@ -99,16 +99,15 @@ fn read_some(engine: &dyn Engine, t: u64, n: u64) -> bool {
         at += 1;
     });
     assert_eq!(at, 100);
-    true
 }
 
 fn load(engine: &dyn Engine, number: impl Fn(u64) -> u64) -> f64 {
-    let (begin, mut count) = (Instant::now(), 0);
+    let clock = Clock::start();
     for block in 0..COUNT / 1000 {
         let changes: Vec<_> = (block * 1000..(block + 1) * 1000).map(|n| change(number(n))).collect();
-        count += 1000 * write(engine, &changes) as u64;
+        clock.write(engine, &changes);
     }
-    count as f64 / time_since(begin)
+    COUNT as f64 / clock.seconds()
 }
 
 fn size(folder: &Path) -> f64 {
@@ -124,7 +123,8 @@ fn main() {
         "save" => {
             let engine = open(name, folder);
             for threads in [1, 16] {
-                let speed = per_second(threads, |t, n| write(&*engine, &[change(mixed(t << 40 | n))]));
+                let speed =
+                    per_second(threads, |clock, t, n| clock.write(&*engine, &[change(mixed(t << 40 | n))]));
                 println!("save, {threads} threads: {speed:.1}");
             }
         }
@@ -136,8 +136,8 @@ fn main() {
             let engine = open(name, folder);
             println!("load at random: {:.1}", load(&*engine, mixed));
             println!("MiB, loaded at random: {:.1}", size(folder));
-            println!("read, 1 threads: {:.1}", 100.0 * per_second(1, |t, n| read_some(&*engine, t, n)));
-            println!("read, 4 threads: {:.1}", 100.0 * per_second(4, |t, n| read_some(&*engine, t, n)));
+            println!("read, 1 threads: {:.1}", 100.0 * per_second(1, |_, t, n| read_some(&*engine, t, n)));
+            println!("read, 4 threads: {:.1}", 100.0 * per_second(4, |_, t, n| read_some(&*engine, t, n)));
             let begin = Instant::now();
             let mut before = Vec::new();
             let count = engine.walk(&mut |k, v| {
@@ -149,12 +149,15 @@ fn main() {
             let over = AtomicBool::new(false);
             let (reads, writes) = thread::scope(|s| {
                 let writer = s.spawn(|| {
-                    let (begin, mut count, mut n) = (Instant::now(), 0, 0);
+                    let (clock, mut n) = (Clock::start(), 0);
                     while !over.load(Relaxed) {
-                        count += write(&*engine, &[change(mixed(n % COUNT))]) as u64; // the same that's there already
+                        // A new value each time. SQLite notices if it's the same as before, and saves nothing.
+                        let (key, mut value) = change(mixed(n % COUNT));
+                        value[92..].copy_from_slice(&(n + 1).to_be_bytes());
+                        clock.write(&*engine, &[(key, value)]);
                         n += 1;
                     }
-                    count as f64 / time_since(begin)
+                    n as f64 / clock.seconds()
                 });
                 let begin = Instant::now();
                 let count = AtomicU64::new(0);
@@ -164,7 +167,8 @@ fn main() {
                         s.spawn(move || {
                             let mut n = 0;
                             while begin.elapsed() < TIME {
-                                count.fetch_add(read_some(&**engine, t, n) as u64, Relaxed);
+                                read_some(&**engine, t, n);
+                                count.fetch_add(1, Relaxed);
                                 n += 1;
                             }
                         });
