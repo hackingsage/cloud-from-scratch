@@ -99,7 +99,7 @@ What if somebody copies `shop.db` to another machine and forgets `shop.db-log`?
 
 If the store was closed for long, perhaps nothing happens. But think of step 4: the power went while the pages were being copied. Then the tree's file is a mixture. Mira's page is new, Arul's is old, each has a right checksum, and only the log knows that something is missing. Without it, **nobody can see that half a transfer is gone.** In my plan, I had written that the tree's file alone is "a valid, perhaps older, state". The first person who read it critically needed twenty lines to show that it isn't.
 
-So our store refuses to open a tree without its log. SQLite opens it, and its page [How To Corrupt An SQLite Database File](https://www.sqlite.org/howtocorrupt.html) has this among the most common ways.
+So our store refuses to open a tree without its log. SQLite opens it, and its page [How To Corrupt An SQLite Database File](https://www.sqlite.org/howtocorrupt.html) lists exactly this: "Copying a database file without also copying its journal".
 
 > [!NOTE]
 > **What could be different**
