@@ -33,10 +33,10 @@ On top of it, there's a program that does random things: transactions, several a
 The second half of that is easily forgotten. If a reader was shown something, it may already have been acted on.
 
 ```text
-1000000 programs from seed 3000000: nothing lost, and nothing by half
+1000000 programs from seed 9000000: nothing lost, and nothing by half
 ```
 
-That took 173 seconds. Each program loses power up to four times while it's working, and more often while it's opening again.
+That took 187 seconds. Each program loses power up to four times while it's working, and more often while it's opening again.
 
 ## What it found
 
