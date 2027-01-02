@@ -160,7 +160,12 @@ fn run(seed: u64) {
         match p.dice.below(4) {
             0..2 => p.power.cut_after(p.dice.below(150) as u64),
             // Saving fails, and the program is started again, without a power cut. That may come later.
-            2 => p.power.fail_save(p.dice.below(40) as u64),
+            2 => {
+                p.power.fail_save(p.dice.below(40) as u64);
+                if p.dice.chance(0.5) {
+                    p.power.forgets_after_an_error();
+                }
+            }
             _ => {}
         }
         let result = p.work(&store, steps);
@@ -336,6 +341,46 @@ fn what_was_read_is_safe() {
             let after = power.after_the_cut(&mut Dice::new(seed));
             let store = Store::open_with(&after, "s", Options::default()).unwrap();
             assert_eq!(number(store.read().unwrap().get(NUMBER).unwrap()), 1, "seed {seed}");
+        }
+    })
+}
+
+#[test]
+fn the_simple_one() {
+    // The store from chapter 1, on the same disk: saving fails, the program is started again, the power goes.
+    use store::simple::Simple;
+    within(3000, || {
+        for seed in 0..20_000 {
+            let (mut dice, mut power) = (Dice::new(seed), Power::new());
+            let (mut confirmed, mut tried) = (0, 0);
+            for _ in 0..1 + dice.below(4) {
+                match dice.below(3) {
+                    0 => power.cut_after(dice.below(20) as u64),
+                    1 => power.fail_save(dice.below(6) as u64),
+                    _ => {}
+                }
+                if let Ok(mut store) = Simple::open_with(&power, "s") {
+                    let n = number(store.get(NUMBER).map(<[u8]>::to_vec));
+                    assert!(
+                        (confirmed..=tried).contains(&n),
+                        "seed {seed}: {n}, but {confirmed} was confirmed"
+                    );
+                    (confirmed, tried) = (n, n); // somebody has seen it
+                    for _ in 0..dice.below(8) {
+                        tried += 1;
+                        // Long ones, so that not all of them lie in the same page
+                        let ok = store.set(b"filler", &vec![1; dice.below(9000)]).is_ok()
+                            && store.set(NUMBER, tried.to_string().as_bytes()).is_ok();
+                        if !ok {
+                            break;
+                        }
+                        confirmed = tried;
+                    }
+                }
+                if power.is_off() || dice.chance(0.5) {
+                    power = power.after_the_cut(&mut dice);
+                }
+            }
         }
     })
 }

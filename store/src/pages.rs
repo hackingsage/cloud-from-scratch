@@ -10,7 +10,7 @@ use crate::store::Options;
 use std::collections::{BTreeMap, HashMap, VecDeque};
 use std::hash::{BuildHasher, RandomState};
 use std::io;
-use std::sync::{Arc, Condvar, Mutex, MutexGuard, RwLock};
+use std::sync::{Arc, Condvar, Mutex, MutexGuard, RwLock, TryLockError};
 use std::time::{Duration, Instant};
 
 const MAGIC: [u8; 8] = *b"storetre";
@@ -56,6 +56,47 @@ impl Head {
         })
     }
 }
+
+/// How far the tree's file needs the log: as long as this salt is in its header, at least up to this entry. It's in page 0,
+/// behind everything else. Together, they're in the first block of 512 bytes, which a power cut never tears. So page 0 may be
+/// written in place, although it may not be in the log.
+const NEEDS: usize = 48;
+
+fn needs(page: &Page) -> Option<(u64, u64)> {
+    let mut bytes = Bytes(&page.bytes()[NEEDS..]);
+    bytes.u64().zip(bytes.u64())
+}
+
+// ANCHOR: copy_pages
+/// Copies these entries of the log into the tree's file, and saves it. As soon as the first one is there, the file is a
+/// mixture of old and new, and only right together with the log. So it says that first. Otherwise, nobody would notice if the
+/// log gets damaged later, and ends too early.
+fn copy_pages(
+    tree: &dyn File,
+    log: &dyn File,
+    (salt, until): (u64, u64),
+    pages: &BTreeMap<PageNo, u64>,
+    mut copied: impl FnMut(PageNo, Page),
+) -> Result<(), Error> {
+    let read = |no: PageNo, entry: u64| log::page(log, entry, no)?.ok_or(Error::Damaged(no));
+    pages.iter().try_for_each(|(no, entry)| read(*no, *entry).map(drop))?; // as long as nothing was changed
+    let mut zero = match pages.get(&PageNo(0)) {
+        Some(entry) => read(PageNo(0), *entry)?,
+        None => page_in(tree, PageNo(0))?.ok_or(Error::Damaged(PageNo(0)))?,
+    };
+    zero.bytes_mut()[NEEDS..NEEDS + 8].copy_from_slice(&salt.to_le_bytes());
+    zero.bytes_mut()[NEEDS + 8..NEEDS + 16].copy_from_slice(&until.to_le_bytes());
+    zero.seal(PageNo(0));
+    tree.write_at(zero.bytes(), 0)?;
+    tree.save()?;
+    for (no, entry) in pages.iter().filter(|(no, _)| no.0 != 0) {
+        let page = read(*no, *entry)?;
+        tree.write_at(page.bytes(), no.place())?;
+        copied(*no, page);
+    }
+    Ok(tree.save()?)
+}
+// ANCHOR_END: copy_pages
 
 pub struct Shared {
     tree: Arc<dyn File>,
@@ -112,6 +153,11 @@ fn random() -> u64 {
     RandomState::new().hash_one(0)
 }
 
+/// The last one of these entries that somebody may see who sees the log up to `until`
+fn newest(entries: &[u64], until: u64) -> Option<u64> {
+    entries[..entries.partition_point(|e| *e <= until)].last().copied()
+}
+
 impl State {
     /// How far does this mark reach in the log of today? Whoever is from an earlier round sees only the tree's file: the log
     /// only began again when all that they see was in there.
@@ -140,7 +186,8 @@ pub fn open(disk: &dyn Disk, name: &str, options: &Options) -> Result<(Shared, b
     let tree = disk.open(name).map_err(in_use)?;
     let log = disk.open(&format!("{name}-log")).map_err(in_use)?;
     let empty = tree.length()? == 0;
-    let in_tree = page_in(&*tree, PageNo(0))?.and_then(|p| Head::read(&p));
+    let zero = page_in(&*tree, PageNo(0))?;
+    let in_tree = zero.as_ref().and_then(Head::read);
     let header = match Header::read(&*log)? {
         Some(header) => header,
         // Without a header, there must be nothing at all. It was saved before anything else was written.
@@ -165,18 +212,22 @@ pub fn open(disk: &dyn Disk, name: &str, options: &Options) -> Result<(Shared, b
     if empty && (header.again || !(0..found.total).all(in_log)) || !empty && in_tree.is_none() && !in_log(0) {
         return Err(Error::Damaged(PageNo(0)));
     }
+    // The last program has copied more than what's still right in the log. So there are pages in the tree's file that don't
+    // fit to anything else.
+    if zero.as_ref().and_then(needs).is_some_and(|(salt, entry)| salt == header.salt && entry > found.end) {
+        return Err(Error::Damaged(PageNo(0)));
+    }
     if found.total > 0 {
         // It may only be in Linux's memory. Nobody may see it before it's safe.
         log::write_again(&*log, found.end)?;
-        for (no, entry) in &found.pages {
-            let page = log::page(&*log, *entry, *no)?.ok_or(Error::Damaged(PageNo(0)))?;
-            tree.write_at(page.bytes(), no.place())?;
-        }
-        tree.save()?;
+        copy_pages(&*tree, &*log, (header.salt, found.end), &found.pages.into_iter().collect(), |_, _| {})?;
     }
     // Also if it was there already. Saving it may have failed for the program before us, and nobody would tell us.
     let header = if tree.length()? == 0 { header } else { header.next() };
     header.write(&*log)?;
+    if log.length()? > log::HEADER {
+        let _ = log.cut(log::HEADER); // only to give back space, so it doesn't matter if it fails
+    }
     let new = tree.length()? == 0;
     let head = match new {
         true => Head { name: header.name, total: 1, root: PageNo(0), free: PageNo(0), keys: 0 },
@@ -275,14 +326,17 @@ impl Shared {
         let entry = {
             let state = self.state();
             let reach = state.reach(mark.round, mark.entry);
-            state.entries.get(&no).and_then(|all| all.iter().rev().find(|e| **e <= reach).copied())
+            state.entries.get(&no).and_then(|all| newest(all, reach))
         };
         let key = entry.map_or(Key::Tree(no), Key::Log);
         if let Some(page) = lock(&self.cache).get(key) {
             return Ok(page);
         }
         let page = match entry {
-            Some(entry) => log::page(&*self.log, entry, no)?,
+            // If the log is damaged, nobody may write any more: after the next opening, all behind it would be gone.
+            Some(entry) => {
+                Some(log::page(&*self.log, entry, no)?.ok_or_else(|| self.broken(Error::Damaged(no)))?)
+            }
             None => page_in(&*self.tree, no)?,
         };
         let page = Arc::new(page.ok_or(Error::Damaged(no))?);
@@ -396,7 +450,11 @@ impl Shared {
     // ANCHOR: clear
     /// Copies pages into the tree's file, and lets the log begin again, if nobody needs it any more.
     pub fn clear(&self) -> Result<bool, Error> {
-        let Ok(_only_me) = self.clearing.try_lock() else { return Ok(false) };
+        let _only_me = match self.clearing.try_lock() {
+            Ok(guard) => guard,
+            Err(TryLockError::Poisoned(poisoned)) => poisoned.into_inner(),
+            Err(TryLockError::WouldBlock) => return Ok(false),
+        };
         self.copy()?; // most of it, while others write
         let now = Instant::now();
         let end = now.checked_add(self.patience).unwrap_or(now + Duration::from_secs(1 << 32)); // a hundred years
@@ -443,24 +501,21 @@ impl Shared {
     /// Copies what's saved into the tree's file, but nothing that's too new for the oldest view: that one may still read the
     /// old page from there.
     fn copy(&self) -> Result<(), Error> {
-        let (until, pages) = {
+        let (salt, until, pages) = {
             let state = self.state();
             state.check()?;
             let until = state.saved.min(state.oldest());
-            let newest = |all: &Vec<u64>| all.iter().rev().find(|e| **e <= until).copied();
-            let pages = state.entries.iter().filter_map(|(no, all)| Some((*no, newest(all)?)));
-            (until, pages.filter(|(_, e)| *e > state.copied).collect::<BTreeMap<_, _>>())
+            let pages = state.entries.iter().filter_map(|(no, all)| Some((*no, newest(all, until)?)));
+            let pages: BTreeMap<_, _> = pages.filter(|(_, e)| *e > state.copied).collect();
+            (state.header.salt, until, pages)
         };
-        for (no, entry) in &pages {
-            // If it's damaged, nobody may write any more: after the next opening, all that comes behind it would be gone.
-            let page = log::page(&*self.log, *entry, *no).map_err(|e| self.broken(e))?;
-            let page = page.ok_or_else(|| self.broken(Error::Damaged(*no)))?;
-            self.tree.write_at(page.bytes(), no.place()).map_err(|e| self.broken(e))?;
-            lock(&self.cache).put(Key::Tree(*no), Arc::new(page));
+        if pages.is_empty() {
+            return Ok(());
         }
-        if !pages.is_empty() {
-            self.tree.save().map_err(|e| self.broken(e))?;
-        }
+        copy_pages(&*self.tree, &*self.log, (salt, until), &pages, |no, page| {
+            lock(&self.cache).put(Key::Tree(no), Arc::new(page));
+        })
+        .map_err(|e| self.broken(e))?;
         let mut state = self.state();
         state.copied = state.copied.max(until);
         Ok(())

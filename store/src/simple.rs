@@ -3,13 +3,14 @@
 
 use crate::crc::crc32c;
 use std::collections::BTreeMap;
-use std::fs::File;
+
+use crate::disk::{self, Disk, Folder};
 use std::io;
-use std::os::unix::fs::FileExt;
 use std::path::Path;
+use std::sync::Arc;
 
 pub struct Simple {
-    file: File,
+    file: Arc<dyn disk::File>,
     /// The file is good up to here.
     end: u64,
     /// Saving has failed once. Nobody knows what's on the disk now.
@@ -25,15 +26,17 @@ const REMOVED: u32 = u32::MAX;
 impl Simple {
     // ANCHOR: open
     pub fn open(path: &Path) -> io::Result<Simple> {
-        let new = !path.exists();
-        let file = File::options().read(true).write(true).create(true).truncate(false).open(path)?;
-        if new {
-            // The file's name belongs to the folder. If that isn't saved, the file may be gone after a power cut.
-            let folder = path.parent().filter(|p| !p.as_os_str().is_empty()).unwrap_or(Path::new("."));
-            File::open(folder)?.sync_all()?;
-        }
-        let mut bytes = vec![0; file.metadata()?.len() as usize];
-        file.read_exact_at(&mut bytes, 0)?;
+        let folder = path.parent().filter(|p| !p.as_os_str().is_empty()).unwrap_or(Path::new("."));
+        let name = path.file_name().and_then(|n| n.to_str()).ok_or(io::ErrorKind::InvalidFilename)?;
+        Simple::open_with(&Folder::new(folder), name)
+    }
+
+    pub fn open_with(disk: &dyn Disk, name: &str) -> io::Result<Simple> {
+        let file = disk.open(name)?;
+        // The file's name belongs to the folder. If that isn't saved, the whole file may be gone after a power cut.
+        disk.save_folder()?;
+        let mut bytes = vec![0; file.length()? as usize];
+        file.read_at(&mut bytes, 0)?;
         let (mut map, mut rest) = (BTreeMap::new(), &bytes[..]);
         // Up to the first record that isn't whole. That one was never confirmed.
         while let Some((key, value, behind)) = record(rest) {
@@ -44,8 +47,10 @@ impl Simple {
             rest = behind;
         }
         let end = (bytes.len() - rest.len()) as u64;
-        file.set_len(end)?;
-        file.sync_all()?; // what we've found may only be in Linux's memory
+        // Was it saved? If that had failed for the program before us, Linux wouldn't say so again. So write it once more.
+        file.cut(end)?;
+        file.write_at(&bytes[..end as usize], 0)?;
+        file.save()?;
         Ok(Simple { file, end, broken: false, map })
     }
     // ANCHOR_END: open
@@ -86,8 +91,8 @@ impl Simple {
         let crc = crc32c(0, &record[4..]);
         record[..4].copy_from_slice(&crc.to_le_bytes());
         self.broken = true;
-        self.file.write_all_at(&record, self.end)?;
-        self.file.sync_data()?; // not confirmed before this
+        self.file.write_at(&record, self.end)?;
+        self.file.save()?; // not confirmed before this
         self.broken = false;
         self.end += record.len() as u64;
         Ok(())

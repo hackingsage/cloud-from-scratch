@@ -369,3 +369,64 @@ fn damaged_while_its_running() {
     assert_eq!(store.write().err(), Some(Error::Broken));
     assert_eq!(store.read().unwrap().len(), confirmed as u64 + 1, "reading still works");
 }
+
+#[test]
+fn damaged_after_some_was_copied() {
+    // Pages were copied into the tree's file, but a view keeps the log from beginning again. Then an early entry goes bad. All
+    // before it is an old state, and would be put over newer pages.
+    let power = Power::new();
+    let store =
+        Store::open_with(&power, "s", Options { patience: Duration::ZERO, ..Options::default() }).unwrap();
+    let (mut map, mut states) = (Map::new(), vec![Map::new()]);
+    let mut commit = |changes: Vec<(String, Vec<u8>)>| {
+        let mut tx = store.write().unwrap();
+        for (key, value) in changes {
+            tx.set(key.as_bytes(), &value).unwrap();
+            map.insert(key.into_bytes(), value);
+        }
+        tx.commit().unwrap();
+        states.push(map.clone());
+    };
+    // Five places far away from each other. Then each commit changes only one of them.
+    commit((0..50).map(|n| (format!("{n:02}"), vec![0; 900])).collect());
+    assert!(store.clear().unwrap()); // from here on, the log has only what was changed later
+    (1..20).for_each(|n| commit(vec![(format!("{:02}", n % 5 * 10), vec![n; 900])]));
+    let view = store.read().unwrap();
+    commit(vec![("00".into(), vec![20; 900])]);
+    assert!(!store.clear().unwrap());
+    drop((view, store));
+    let (tree, log) = (power.bytes("s"), power.bytes("s-log"));
+    let (mut right, mut errors) = (0, 0);
+    for entry in 0..(log.len() - 32) / 4120 {
+        let mut log = log.clone();
+        log[32 + entry * 4120 + 2000] ^= 1;
+        match open(&tree, &log) {
+            Err(e) => {
+                assert_eq!(e, Error::Damaged(PageNo(0)));
+                errors += 1;
+            }
+            Ok(store) => {
+                let now: Map = store.read().unwrap().range(..).map(Result::unwrap).collect();
+                assert!(states.contains(&now), "a mixture, with entry {entry} damaged");
+                right += 1;
+            }
+        }
+    }
+    assert!(errors > 0 && right > 0, "{right} right, {errors} errors");
+}
+
+#[test]
+fn damage_that_a_reader_finds() {
+    let power = Power::new();
+    let options = Options { cache_pages: 0, clear_at: 1 << 40, patience: Duration::ZERO };
+    let store = Store::open_with(&power, "s", options).unwrap();
+    let mut tx = store.write().unwrap();
+    tx.set(b"a", &[b'Q'; 6000]).unwrap();
+    tx.commit().unwrap();
+    let mut log = power.bytes("s-log");
+    let at = log.windows(50).rposition(|w| w == [b'Q'; 50]).unwrap();
+    log[at] ^= 1;
+    power.put("s-log", log);
+    assert!(matches!(store.read().unwrap().get(b"a"), Err(Error::Damaged(_))));
+    assert_eq!(store.write().err(), Some(Error::Broken), "now it knows, so it confirms nothing any more");
+}

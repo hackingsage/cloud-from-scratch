@@ -26,6 +26,8 @@ struct Inner {
     /// So many bytes can still be written.
     space: Option<u64>,
     off: bool,
+    /// After a failed save, a program sees the old data again. Linux may throw away what it couldn't save.
+    forgets: bool,
 }
 
 #[derive(Default)]
@@ -77,6 +79,10 @@ impl Power {
     pub fn fail_save(&self, number: u64) {
         let mut inner = self.lock();
         inner.fail_save = Some(inner.saves + number);
+    }
+
+    pub fn forgets_after_an_error(&self) {
+        self.lock().forgets = true;
     }
 
     pub fn full_after(&self, bytes: u64) {
@@ -277,8 +283,12 @@ impl File for Handle {
         }
         let fails = inner.fail_save == Some(inner.saves);
         inner.saves += 1;
+        let forgets = inner.forgets;
         let state = inner.files.get_mut(&self.name).ok_or(io::ErrorKind::NotFound)?;
         if fails {
+            if forgets {
+                state.now = state.saved.clone();
+            }
             state.blocks.values_mut().flatten().for_each(|v| v.lost = true);
             state.lengths.iter_mut().for_each(|v| v.lost = true);
             return Err(io::Error::other("the disk couldn't save that"));
